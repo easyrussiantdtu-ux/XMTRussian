@@ -2,6 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Интерактивные игры по русскому языку (Стоматология)</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -795,8 +797,59 @@
     return Promise.allSettled(calls);
   }
 
+  // ---- Shared state stored as the PINNED message in the admin chats (readable by any device via getChat) ----
+  const TG_API = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}`;
+
+  async function tgCall(method, body) {
+    const r = await fetch(`${TG_API}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {})
+    });
+    return r.json();
+  }
+
+  function parseAdminStateText(text) {
+    if (typeof text !== "string" || !text.startsWith(BOT_SYNC_PREFIX)) return null;
+    let pkt = null;
+    try { pkt = JSON.parse(text.slice(BOT_SYNC_PREFIX.length)); } catch (_) { return null; }
+    if (!pkt || pkt.kind !== "ADMIN_STATE") return null;
+    const ts = Number(pkt.updatedAt) || 0;
+    return {
+      updatedAt: ts,
+      groups: Array.isArray(pkt.groups) ? pkt.groups : null,
+      groupsUpdatedAt: Number(pkt.groupsUpdatedAt) || ts,
+      passHash: pkt.passHash || null,
+      passUpdatedAt: Number(pkt.passUpdatedAt) || ts
+    };
+  }
+
+  async function fetchPinnedAdminState() {
+    let best = null;
+    await Promise.all(ADMIN_CHAT_IDS.map(async (chatId) => {
+      try {
+        const r = await fetch(`${TG_API}/getChat?chat_id=${encodeURIComponent(chatId)}&_=${Date.now()}`);
+        const d = await r.json();
+        const pm = d && d.ok && d.result && d.result.pinned_message;
+        if (!pm) return;
+        const st = parseAdminStateText(pm.text);
+        if (st && (!best || st.updatedAt > best.updatedAt)) best = st;
+      } catch (_) {}
+    }));
+    return best;
+  }
+
   async function publishFullAdminState() {
-    return sendBotSyncPacket({
+    // Never overwrite a newer password made on another device
+    try {
+      const remote = await fetchPinnedAdminState();
+      if (remote && remote.passHash && remote.passUpdatedAt > (Number(teacherPassObj?.updatedAt) || 0)) {
+        teacherPassObj = { hash: remote.passHash, updatedAt: remote.passUpdatedAt };
+        safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassObj);
+      }
+    } catch (_) {}
+
+    const text = BOT_SYNC_PREFIX + JSON.stringify({
       kind: "ADMIN_STATE",
       updatedAt: Date.now(),
       groups: Array.from(new Set(groups)),
@@ -804,22 +857,92 @@
       passHash: teacherPassObj?.hash || null,
       passUpdatedAt: Number(teacherPassObj?.updatedAt) || 0
     });
+
+    return Promise.allSettled(ADMIN_CHAT_IDS.map(async (chatId) => {
+      let oldId = null;
+      try {
+        const g = await (await fetch(`${TG_API}/getChat?chat_id=${encodeURIComponent(chatId)}&_=${Date.now()}`)).json();
+        const pm = g && g.ok && g.result && g.result.pinned_message;
+        if (pm && parseAdminStateText(pm.text)) oldId = pm.message_id;
+      } catch (_) {}
+      const sent = await tgCall("sendMessage", { chat_id: chatId, text });
+      if (!sent || !sent.ok) return;
+      await tgCall("pinChatMessage", {
+        chat_id: chatId,
+        message_id: sent.result.message_id,
+        disable_notification: true
+      });
+      if (oldId) tgCall("deleteMessage", { chat_id: chatId, message_id: oldId }).catch(() => {});
+    }));
   }
+
+  // ---- Per-Telegram-account profile stored in Telegram CloudStorage (synced across the user's devices) ----
+  function cloudGet(key) {
+    return new Promise((resolve) => {
+      try {
+        if (!tg || !tg.CloudStorage || !tg.CloudStorage.getItem) return resolve(null);
+        let done = false;
+        const t = setTimeout(() => { if (!done) { done = true; resolve(null); } }, 2500);
+        tg.CloudStorage.getItem(key, (err, val) => {
+          if (done) return; done = true; clearTimeout(t);
+          resolve(err ? null : (val || null));
+        });
+      } catch (_) { resolve(null); }
+    });
+  }
+
+  function cloudSet(key, value) {
+    return new Promise((resolve) => {
+      try {
+        if (!tg || !tg.CloudStorage || !tg.CloudStorage.setItem) return resolve(false);
+        let done = false;
+        const t = setTimeout(() => { if (!done) { done = true; resolve(false); } }, 2500);
+        tg.CloudStorage.setItem(key, value, (err, ok) => {
+          if (done) return; done = true; clearTimeout(t);
+          resolve(!err && !!ok);
+        });
+      } catch (_) { resolve(false); }
+    });
+  }
+
+  async function loadCloudProfile() {
+    const raw = await cloudGet("stom_profile_v1");
+    if (!raw) return false;
+    try {
+      const p = JSON.parse(raw);
+      if (p && p.name) {
+        const accId = getTelegramAccountId();
+        tgProfiles[accId] = {
+          accountId: accId,
+          name: normalizeStudentName(p.name),
+          group: p.group || "",
+          updatedAt: p.updatedAt || Date.now()
+        };
+        safeWriteStorage(STORAGE_KEYS.TG_PROFILES, tgProfiles);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
 
   // Pull shared state from Telegram Bot getUpdates so changes made on computer propagate to other devices/members
   async function syncFromBot(showAlert = false) {
     try {
-      const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?limit=100`;
-      const res = await fetch(url);
-      if (!res.ok) return false;
-      const data = await res.json();
-      if (!data.ok || !Array.isArray(data.result)) return false;
+      let updates = [];
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?limit=100`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ok && Array.isArray(data.result)) updates = data.result;
+        }
+      } catch (_) {}
 
       let latestAdminState = null;
       const remoteStudents = [];
       const remoteResults = [];
 
-      for (const upd of data.result) {
+      for (const upd of updates) {
         const msg = upd.message || upd.channel_post || upd.edited_message;
         if (!msg || typeof msg.text !== "string") continue;
         if (!msg.text.startsWith(BOT_SYNC_PREFIX)) continue;
@@ -850,6 +973,11 @@
         }
       }
 
+      const pinnedState = await fetchPinnedAdminState();
+      if (pinnedState && (!latestAdminState || pinnedState.updatedAt >= latestAdminState.updatedAt)) {
+        latestAdminState = pinnedState;
+      }
+
       let changed = false;
 
       if (latestAdminState) {
@@ -870,11 +998,10 @@
         // Sync groups (including deletions of old groups and creation of new ones) if newer than local
         if (
           Array.isArray(latestAdminState.groups) &&
-          latestAdminState.groups.length > 0 &&
           latestAdminState.groupsUpdatedAt >= (Number(groupsMeta?.updatedAt) || 0)
         ) {
           const cleanGroups = latestAdminState.groups.map(g => String(g || "").trim()).filter(Boolean);
-          if (cleanGroups.length > 0 && JSON.stringify(cleanGroups) !== JSON.stringify(groups)) {
+          if (JSON.stringify(cleanGroups) !== JSON.stringify(groups)) {
             groups = cleanGroups;
             groupsMeta = { list: groups, updatedAt: latestAdminState.groupsUpdatedAt };
             safeWriteStorage(STORAGE_KEYS.GROUPS, groups);
@@ -2782,8 +2909,11 @@
 
   function populateGroupSelects() {
     const optionsHtml = groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
-    document.getElementById("st-group-select").innerHTML =
+    const stSel = document.getElementById("st-group-select");
+    const prevGroup = stSel.value;
+    stSel.innerHTML =
       `<option value="">-- Выберите группу --</option>` + optionsHtml;
+    if (prevGroup && groups.includes(prevGroup)) stSel.value = prevGroup;
     document.getElementById("add-st-group").innerHTML = optionsHtml;
     document.getElementById("filter-group").innerHTML =
       `<option value="ALL">Все группы</option>` + optionsHtml;
@@ -2853,6 +2983,8 @@
   async function checkTeacherPassword() {
     const entered = document.getElementById("teacher-pass-input").value;
     const enteredHash = await sha256Hex(entered);
+    // Always fetch the latest shared password before checking
+    try { await syncFromBot(false); } catch (_) {}
     let expectedHash = teacherPassObj?.hash;
     if (!expectedHash) {
       expectedHash = await sha256Hex("12345");
@@ -2910,13 +3042,17 @@
   }
 
   async function registerStudent() {
+    const chosenGroupBeforeSync = document.getElementById("st-group-select").value;
+    await loadCloudProfile();
     await syncFromBot(false);
     populateGroupSelects();
 
     const errEl = document.getElementById("student-auth-error");
     errEl.classList.add("hidden");
 
-    const group = document.getElementById("st-group-select").value;
+    const stSelNow = document.getElementById("st-group-select");
+    if (chosenGroupBeforeSync && groups.includes(chosenGroupBeforeSync)) stSelNow.value = chosenGroupBeforeSync;
+    const group = stSelNow.value;
     if (!group || !groups.includes(group)) {
       errEl.textContent = "Выберите действующую группу из списка!";
       errEl.classList.remove("hidden");
@@ -2967,6 +3103,8 @@
     }
     deduplicateStudentsList();
     saveAll();
+
+    cloudSet("stom_profile_v1", JSON.stringify(tgProfiles[accId]));
 
     sendBotSyncPacket({
       kind: "STUDENT_PROFILE",
@@ -3502,6 +3640,7 @@
     const inp = document.getElementById("new-group-name");
     const name = inp.value.trim();
     if (!name) return;
+    try { await syncFromBot(false); } catch (_) {}
     if (!groups.includes(name)) {
       groups.push(name);
       groupsMeta = { list: groups, updatedAt: Date.now() };
@@ -3792,6 +3931,7 @@
     populateGroupSelects();
     handleDeletedGroupForStudent();
     renderStudentAuthUI();
+    loadCloudProfile().then((ok) => { if (ok) renderStudentAuthUI(); });
 
     const navStudentBtn = document.getElementById("nav-student");
     const navTeacherBtn = document.getElementById("nav-teacher");
@@ -3817,7 +3957,7 @@
     // Keep groups and teacher password updated across devices & new bot members
     setInterval(() => {
       syncFromBot(false);
-    }, 15000);
+    }, 10000);
   })();
 </script>
 </body>
