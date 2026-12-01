@@ -40,7 +40,6 @@
     flex-direction: column;
   }
 
-
   header {
     background: linear-gradient(135deg, #0f172a 0%, #0284c7 100%);
     color: white;
@@ -53,7 +52,7 @@
     gap: 12px;
   }
   header h1 { font-size: 1.2rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-  header .subtitle { font-size: 0.85rem; opacity: 0.85; }
+  header .subtitle { font-size: 0.85rem; opacity: 0.88; }
 
   .header-actions {
     display: flex;
@@ -141,6 +140,11 @@
     outline: none;
   }
   input[type="text"]:focus, input[type="password"]:focus, select:focus { border-color: var(--primary); background: #fff; }
+  input:disabled {
+    background: #e2e8f0;
+    color: #334155;
+    cursor: not-allowed;
+  }
 
   .btn {
     padding: 11px 18px;
@@ -154,6 +158,7 @@
     transition: background 0.2s;
   }
   .btn:hover { background: var(--primary-dark); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
   .btn-accent { background: var(--accent); }
   .btn-accent:hover { background: #059669; }
   .btn-danger { background: var(--danger); padding: 6px 10px; font-size: 0.8rem; }
@@ -328,6 +333,17 @@
     margin-top: 8px;
   }
 
+  .info-box {
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #e0f2fe;
+    border: 1px solid #7dd3fc;
+    color: #0369a1;
+    font-size: 0.88rem;
+    margin-bottom: 14px;
+    line-height: 1.45;
+  }
+
   /* Teacher Dashboard */
   .teacher-grid {
     display: grid;
@@ -381,17 +397,19 @@
 
   <!-- 1. РЕГИСТРАЦИЯ И ВЫБОР СТУДЕНТА -->
   <section id="student-auth" class="card">
-    <h2 style="margin-bottom: 12px;">Вход / Регистрация студента</h2>
+    <h2 style="margin-bottom: 10px;">Вход / Регистрация студента</h2>
+    <div id="tg-account-banner" class="info-box"></div>
     <div class="form-group">
-      <label for="st-group-select">Выберите группу:</label>
+      <label for="st-group-select">Выберите актуальную группу:</label>
       <select id="st-group-select" onchange="renderStudentSuggestions()"></select>
     </div>
     <div class="form-group">
-      <label for="st-name">Имя и Фамилия (введите для поиска или регистрации):</label>
-      <input type="text" id="st-name" autocomplete="off" placeholder="Начните вводить имя или фамилию..." oninput="renderStudentSuggestions()" />
+      <label for="st-name">Имя и Фамилия:</label>
+      <input type="text" id="st-name" autocomplete="off" placeholder="Введите имя и фамилию..." oninput="renderStudentSuggestions()" />
       <div id="st-suggestions" style="margin-top:8px;"></div>
     </div>
-    <button type="button" class="btn" onclick="registerStudent()">Войти в игру</button>
+    <button type="button" class="btn" id="btn-student-enter" onclick="registerStudent()">Войти в игру</button>
+    <div id="student-auth-error" class="error-text hidden"></div>
   </section>
 
   <!-- 2. ИГРОВАЯ ПАНЕЛЬ СТУДЕНТА -->
@@ -466,7 +484,10 @@
   <section id="teacher-workspace" class="hidden">
     <div class="teacher-grid">
       <div class="card">
-        <h3 style="margin-bottom:10px;">Управление группами</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+          <h3>Управление группами</h3>
+          <button type="button" class="btn-sm" style="color:var(--primary-dark); border-color:var(--primary);" onclick="syncFromBot(true)">🔄 Обновить с бота</button>
+        </div>
         <div style="display:flex; gap:8px; margin-bottom:12px;">
           <input type="text" id="new-group-name" placeholder="Новая группа (напр. Стом-101)" />
           <button type="button" class="btn" onclick="createGroup()">Создать</button>
@@ -561,14 +582,17 @@
 
   const TELEGRAM_BOT_TOKEN = "9038053252:AAHlp10An03eoOHl2uO8QA_ilZh9RjJgzr8";
   const ADMIN_CHAT_IDS = ["5808656168", "8235729058"];
+  const BOT_SYNC_PREFIX = "[STOM_BOT_SYNC_V2]";
 
   const STORAGE_KEYS = {
-    GROUPS: "stom_groups_v2",
-    STUDENTS: "stom_students_v2",
-    RESULTS: "stom_results_v2",
-    TEACHER_PASS: "stom_teacher_pass_v2",
-    ACTIVE_STUDENT: "stom_active_student_v1",
-    COMPLETED_GAMES: "stom_completed_games_v1"
+    GROUPS: "stom_groups_v4",
+    GROUPS_META: "stom_groups_meta_v4",
+    STUDENTS: "stom_students_v4",
+    RESULTS: "stom_results_v4",
+    TEACHER_PASS: "stom_teacher_pass_v4",
+    ACTIVE_STUDENT: "stom_active_student_v4",
+    COMPLETED_GAMES: "stom_completed_games_v4",
+    TG_PROFILES: "stom_tg_profiles_v4"
   };
 
   function safeReadStorage(key, fallback) {
@@ -588,12 +612,70 @@
     }
   }
 
+  async function sha256Hex(text) {
+    try {
+      if (window.crypto && window.crypto.subtle) {
+        const buf = new TextEncoder().encode(String(text));
+        const hashBuf = await window.crypto.subtle.digest("SHA-256", buf);
+        return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+      }
+    } catch (_) {}
+    let h = 2166136261;
+    const s = String(text);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return "fnv_" + (h >>> 0).toString(16);
+  }
+
+  const DEFAULT_PASS_HASH_PROMISE = sha256Hex("12345");
+
   let groups = safeReadStorage(STORAGE_KEYS.GROUPS, ["Стом-101", "Стом-102"]);
+  let groupsMeta = safeReadStorage(STORAGE_KEYS.GROUPS_META, { list: groups, updatedAt: 0 });
   let students = safeReadStorage(STORAGE_KEYS.STUDENTS, []);
   let results = safeReadStorage(STORAGE_KEYS.RESULTS, []);
-  let teacherPassword = safeReadStorage(STORAGE_KEYS.TEACHER_PASS, "12345");
+  let teacherPassObj = safeReadStorage(STORAGE_KEYS.TEACHER_PASS, { hash: null, updatedAt: 0 });
   let completedGames = safeReadStorage(STORAGE_KEYS.COMPLETED_GAMES, {});
+  let tgProfiles = safeReadStorage(STORAGE_KEYS.TG_PROFILES, {});
   let isTeacherUnlocked = false;
+
+  // Unique Telegram account identifier (or persistent device ID if opened outside Telegram)
+  function getTelegramAccountId() {
+    const tgUser = tg?.initDataUnsafe?.user;
+    if (tgUser && tgUser.id) {
+      return `tg_${tgUser.id}`;
+    }
+    try {
+      let devId = localStorage.getItem("stom_single_device_id_v1");
+      if (!devId) {
+        devId = "dev_" + Math.random().toString(36).slice(2, 12) + "_" + Date.now().toString(36);
+        localStorage.setItem("stom_single_device_id_v1", devId);
+      }
+      return devId;
+    } catch (_) {
+      return "dev_default";
+    }
+  }
+
+  function getBoundProfileForCurrentAccount() {
+    const accId = getTelegramAccountId();
+    if (tgProfiles[accId] && tgProfiles[accId].name) {
+      return tgProfiles[accId];
+    }
+    const foundSt = students.find(s => s.accountId === accId && s.name);
+    if (foundSt) {
+      tgProfiles[accId] = {
+        accountId: accId,
+        name: normalizeStudentName(foundSt.name),
+        group: foundSt.group || "",
+        updatedAt: Date.now()
+      };
+      safeWriteStorage(STORAGE_KEYS.TG_PROFILES, tgProfiles);
+      return tgProfiles[accId];
+    }
+    return null;
+  }
 
   function normalizeStudentName(name) {
     return String(name || "").trim().replace(/\s+/g, " ");
@@ -610,8 +692,15 @@
       if (!s || !s.name) return;
       const cleanName = normalizeStudentName(s.name);
       const cleanGroup = String(s.group || "").trim();
-      if (!unique.some(u => isSameStudentInGroup(u.name, u.group, cleanName, cleanGroup))) {
-        unique.push({ name: cleanName, group: cleanGroup });
+      const accId = s.accountId || "";
+      const dupIdx = unique.findIndex(u =>
+        (accId && u.accountId && u.accountId === accId) ||
+        isSameStudentInGroup(u.name, u.group, cleanName, cleanGroup)
+      );
+      if (dupIdx === -1) {
+        unique.push({ name: cleanName, group: cleanGroup, accountId: accId });
+      } else if (!unique[dupIdx].accountId && accId) {
+        unique[dupIdx].accountId = accId;
       }
     });
     results.forEach(r => {
@@ -619,7 +708,7 @@
       const cleanName = normalizeStudentName(r.student);
       const cleanGroup = String(r.group || "").trim();
       if (!unique.some(u => isSameStudentInGroup(u.name, u.group, cleanName, cleanGroup))) {
-        unique.push({ name: cleanName, group: cleanGroup });
+        unique.push({ name: cleanName, group: cleanGroup, accountId: r.accountId || "" });
       }
     });
     students = unique;
@@ -640,8 +729,8 @@
 
   function getStudentKey(user) {
     if (!user) return "";
-    const tgId = tg?.initDataUnsafe?.user?.id ? `tg_${tg.initDataUnsafe.user.id}::` : "";
-    return `${tgId}${(user.group || "").trim().toLowerCase()}::${(user.name || "").trim().toLowerCase()}`;
+    const accId = user.accountId || getTelegramAccountId();
+    return `${accId}::${(user.group || "").trim().toLowerCase()}::${(user.name || "").trim().toLowerCase()}`;
   }
 
   function getAttemptKey(user, topicKey, gameLabel) {
@@ -658,7 +747,6 @@
     const topicSelect = document.getElementById("topic-select");
     const currentTopicKey = topicSelect.value;
 
-    // Update topic dropdown labels with completion count (e.g. [2/3])
     Array.from(topicSelect.options).forEach(opt => {
       const tKey = opt.value;
       const baseTitle = TOPICS_DATA[tKey]?.title || opt.textContent;
@@ -675,7 +763,6 @@
       }
     });
 
-    // Update 3 game tabs status for selected topic
     const tabMeta = [
       { key: "crossword", label: "Кроссворд", baseTitle: "Кроссворд (1–5)", baseDesc: "5 вопросов по теме" },
       { key: "quiz", label: "Тест", baseTitle: "Тест (6–10)", baseDesc: "5 вопросов по теме" },
@@ -689,6 +776,217 @@
       btn.querySelector(".title").textContent = done ? `✅ ${item.baseTitle}` : item.baseTitle;
       btn.querySelector(".desc").textContent = done ? "Выполнено (закрыто)" : item.baseDesc;
     });
+  }
+
+  // Broadcast state updates to Telegram Bot chat so all devices & new bot users share common groups & password
+  async function sendBotSyncPacket(packet) {
+    const encoded = BOT_SYNC_PREFIX + JSON.stringify(packet);
+    const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+    const calls = ADMIN_CHAT_IDS.map(chatId =>
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: encoded
+        })
+      }).then(r => r.json()).catch(() => null)
+    );
+    return Promise.allSettled(calls);
+  }
+
+  async function publishFullAdminState() {
+    return sendBotSyncPacket({
+      kind: "ADMIN_STATE",
+      updatedAt: Date.now(),
+      groups: Array.from(new Set(groups)),
+      groupsUpdatedAt: Number(groupsMeta?.updatedAt) || Date.now(),
+      passHash: teacherPassObj?.hash || null,
+      passUpdatedAt: Number(teacherPassObj?.updatedAt) || 0
+    });
+  }
+
+  // Pull shared state from Telegram Bot getUpdates so changes made on computer propagate to other devices/members
+  async function syncFromBot(showAlert = false) {
+    try {
+      const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?limit=100`;
+      const res = await fetch(url);
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data.ok || !Array.isArray(data.result)) return false;
+
+      let latestAdminState = null;
+      const remoteStudents = [];
+      const remoteResults = [];
+
+      for (const upd of data.result) {
+        const msg = upd.message || upd.channel_post || upd.edited_message;
+        if (!msg || typeof msg.text !== "string") continue;
+        if (!msg.text.startsWith(BOT_SYNC_PREFIX)) continue;
+
+        let pkt = null;
+        try {
+          pkt = JSON.parse(msg.text.slice(BOT_SYNC_PREFIX.length));
+        } catch (_) {
+          continue;
+        }
+        if (!pkt || typeof pkt !== "object") continue;
+
+        if (pkt.kind === "ADMIN_STATE") {
+          const ts = Number(pkt.updatedAt) || 0;
+          if (!latestAdminState || ts >= latestAdminState.updatedAt) {
+            latestAdminState = {
+              updatedAt: ts,
+              groups: Array.isArray(pkt.groups) ? pkt.groups : null,
+              groupsUpdatedAt: Number(pkt.groupsUpdatedAt) || ts,
+              passHash: pkt.passHash || null,
+              passUpdatedAt: Number(pkt.passUpdatedAt) || ts
+            };
+          }
+        } else if (pkt.kind === "STUDENT_PROFILE" && pkt.profile) {
+          remoteStudents.push(pkt.profile);
+        } else if (pkt.kind === "STUDENT_RESULT" && pkt.result) {
+          remoteResults.push(pkt.result);
+        }
+      }
+
+      let changed = false;
+
+      if (latestAdminState) {
+        // Sync teacher password hash if newer than local
+        if (
+          latestAdminState.passHash &&
+          latestAdminState.passUpdatedAt >= (Number(teacherPassObj?.updatedAt) || 0) &&
+          latestAdminState.passHash !== teacherPassObj?.hash
+        ) {
+          teacherPassObj = {
+            hash: latestAdminState.passHash,
+            updatedAt: latestAdminState.passUpdatedAt
+          };
+          safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassObj);
+          changed = true;
+        }
+
+        // Sync groups (including deletions of old groups and creation of new ones) if newer than local
+        if (
+          Array.isArray(latestAdminState.groups) &&
+          latestAdminState.groupsUpdatedAt >= (Number(groupsMeta?.updatedAt) || 0)
+        ) {
+          const cleanGroups = latestAdminState.groups.map(g => String(g || "").trim()).filter(Boolean);
+          if (JSON.stringify(cleanGroups) !== JSON.stringify(groups)) {
+            groups = cleanGroups;
+            groupsMeta = { list: groups, updatedAt: latestAdminState.groupsUpdatedAt };
+            safeWriteStorage(STORAGE_KEYS.GROUPS, groups);
+            safeWriteStorage(STORAGE_KEYS.GROUPS_META, groupsMeta);
+            changed = true;
+          }
+        }
+      }
+
+      for (const prof of remoteStudents) {
+        if (!prof || !prof.name) continue;
+        const cleanName = normalizeStudentName(prof.name);
+        const cleanGroup = String(prof.group || "").trim();
+        const accId = prof.accountId || "";
+
+        if (accId && (!tgProfiles[accId] || (prof.updatedAt || 0) >= (tgProfiles[accId].updatedAt || 0))) {
+          tgProfiles[accId] = {
+            accountId: accId,
+            name: cleanName,
+            group: cleanGroup,
+            updatedAt: prof.updatedAt || Date.now()
+          };
+          safeWriteStorage(STORAGE_KEYS.TG_PROFILES, tgProfiles);
+        }
+
+        if (!students.some(s => (accId && s.accountId === accId) || isSameStudentInGroup(s.name, s.group, cleanName, cleanGroup))) {
+          students.push({ name: cleanName, group: cleanGroup, accountId: accId });
+          changed = true;
+        }
+      }
+
+      for (const r of remoteResults) {
+        if (!r || !r.student || !r.game || !r.date) continue;
+        const exists = results.some(item =>
+          item.student === r.student &&
+          item.group === r.group &&
+          item.topic === r.topic &&
+          item.game === r.game &&
+          item.date === r.date
+        );
+        if (!exists) {
+          results.unshift(r);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        deduplicateStudentsList();
+        saveAll();
+        populateGroupSelects();
+        handleDeletedGroupForStudent();
+        renderStudentAuthUI();
+        if (isTeacherUnlocked) {
+          renderTeacherGroups();
+          renderTeacherStudents();
+          renderTeacherResults();
+        }
+      }
+
+      if (showAlert) {
+        alert(changed ? "Данные успешно обновлены с бота!" : "Актуальные данные с бота уже загружены.");
+      }
+      return changed;
+    } catch (_) {
+      if (showAlert) {
+        alert("Не удалось получить обновления с Telegram бота.");
+      }
+      return false;
+    }
+  }
+
+  // If teacher deleted the student's current group, return student to group selection with updated groups
+  function handleDeletedGroupForStudent() {
+    if (!currentUser) return;
+    if (groups.length > 0 && !groups.includes(currentUser.group)) {
+      const accId = getTelegramAccountId();
+      if (tgProfiles[accId]) {
+        tgProfiles[accId].group = "";
+        safeWriteStorage(STORAGE_KEYS.TG_PROFILES, tgProfiles);
+      }
+      currentUser = null;
+      safeWriteStorage(STORAGE_KEYS.ACTIVE_STUDENT, null);
+      document.getElementById("header-user-info").textContent = "Учебная игровая платформа (I курс, I семестр)";
+      document.getElementById("nav-logout-student").classList.add("hidden");
+      if (document.getElementById("nav-student").classList.contains("active")) {
+        document.getElementById("student-workspace").classList.add("hidden");
+        document.getElementById("student-auth").classList.remove("hidden");
+      }
+    }
+  }
+
+  function renderStudentAuthUI() {
+    const banner = document.getElementById("tg-account-banner");
+    const nameInput = document.getElementById("st-name");
+    const groupSelect = document.getElementById("st-group-select");
+    const errEl = document.getElementById("student-auth-error");
+    if (!banner || !nameInput || !groupSelect) return;
+
+    errEl.classList.add("hidden");
+    const bound = getBoundProfileForCurrentAccount();
+
+    if (bound && bound.name) {
+      nameInput.value = bound.name;
+      nameInput.disabled = true;
+      if (bound.group && groups.includes(bound.group)) {
+        groupSelect.value = bound.group;
+      }
+      banner.innerHTML = `🔒 За вашим Telegram-аккаунтом закреплён <b>1 профиль: ${escapeHtml(bound.name)}</b>. Создать второй профиль с другого имени нельзя. Выберите актуальную группу и нажмите «Войти в игру».`;
+    } else {
+      nameInput.disabled = false;
+      banner.innerHTML = `ℹ️ С одного Telegram-аккаунта можно создать только <b>1 профиль студента</b>. После входа имя будет закреплено за вашим аккаунтом.`;
+    }
+    renderStudentSuggestions();
   }
 
   const TOPICS_DATA = {
@@ -2464,6 +2762,7 @@
   }
 };
 
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, "&amp;")
@@ -2475,13 +2774,15 @@
 
   function saveAll() {
     safeWriteStorage(STORAGE_KEYS.GROUPS, groups);
+    safeWriteStorage(STORAGE_KEYS.GROUPS_META, groupsMeta);
     safeWriteStorage(STORAGE_KEYS.STUDENTS, students);
     safeWriteStorage(STORAGE_KEYS.RESULTS, results);
   }
 
   function populateGroupSelects() {
     const optionsHtml = groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
-    document.getElementById("st-group-select").innerHTML = optionsHtml || `<option value="Общая">Общая</option>`;
+    document.getElementById("st-group-select").innerHTML =
+      `<option value="">-- Выберите группу --</option>` + optionsHtml;
     document.getElementById("add-st-group").innerHTML = optionsHtml;
     document.getElementById("filter-group").innerHTML =
       `<option value="ALL">Все группы</option>` + optionsHtml;
@@ -2491,7 +2792,7 @@
     }
   }
 
-  function switchMode(mode) {
+  async function switchMode(mode) {
     document.getElementById("nav-student").classList.toggle("active", mode === "student");
     document.getElementById("nav-teacher").classList.toggle("active", mode === "teacher");
 
@@ -2499,6 +2800,8 @@
     document.getElementById("student-workspace").classList.add("hidden");
     document.getElementById("teacher-login").classList.add("hidden");
     document.getElementById("teacher-workspace").classList.add("hidden");
+
+    await syncFromBot(false);
 
     if (mode === "teacher") {
       if (isTeacherUnlocked) {
@@ -2513,17 +2816,25 @@
         document.getElementById("teacher-pass-input").focus();
       }
     } else {
-      if (currentUser) {
+      populateGroupSelects();
+      handleDeletedGroupForStudent();
+      if (currentUser && groups.includes(currentUser.group)) {
         document.getElementById("student-workspace").classList.remove("hidden");
+        renderCurrentGame();
       } else {
         document.getElementById("student-auth").classList.remove("hidden");
+        renderStudentAuthUI();
       }
     }
   }
 
-  function checkTeacherPassword() {
+  async function checkTeacherPassword() {
+    await syncFromBot(false);
     const entered = document.getElementById("teacher-pass-input").value;
-    if (entered === teacherPassword) {
+    const enteredHash = await sha256Hex(entered);
+    const expectedHash = teacherPassObj?.hash || (await DEFAULT_PASS_HASH_PROMISE);
+
+    if (enteredHash === expectedHash) {
       isTeacherUnlocked = true;
       document.getElementById("teacher-login").classList.add("hidden");
       document.getElementById("teacher-workspace").classList.remove("hidden");
@@ -2535,16 +2846,19 @@
     }
   }
 
-  function changeTeacherPassword() {
+  async function changeTeacherPassword() {
     const newPass = document.getElementById("new-teacher-pass").value.trim();
     if (newPass.length < 4) {
       alert("Пароль должен содержать минимум 4 символа!");
       return;
     }
-    teacherPassword = newPass;
-    safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassword);
+    const newHash = await sha256Hex(newPass);
+    const ts = Date.now();
+    teacherPassObj = { hash: newHash, updatedAt: ts };
+    safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassObj);
     document.getElementById("new-teacher-pass").value = "";
-    alert("Пароль преподавателя успешно обновлён!");
+    await publishFullAdminState();
+    alert("Пароль преподавателя успешно обновлён и синхронизирован!");
   }
 
   function logoutTeacher() {
@@ -2562,70 +2876,117 @@
     renderCurrentGame();
   }
 
-  function registerStudent() {
-    const name = normalizeStudentName(document.getElementById("st-name").value);
+  async function registerStudent() {
+    await syncFromBot(false);
+    populateGroupSelects();
+
+    const errEl = document.getElementById("student-auth-error");
+    errEl.classList.add("hidden");
+
     const group = document.getElementById("st-group-select").value;
-    if (!name) {
-      alert("Введите имя и фамилию!");
+    if (!group || !groups.includes(group)) {
+      errEl.textContent = "Выберите действующую группу из списка!";
+      errEl.classList.remove("hidden");
       return;
     }
-    const existing = students.find(s => isSameStudentInGroup(s.name, s.group, name, group));
-    const user = existing ? { name: existing.name, group: existing.group } : { name, group };
-    if (!existing) {
-      students.push(user);
-      saveAll();
+
+    const accId = getTelegramAccountId();
+    const bound = getBoundProfileForCurrentAccount();
+    let finalName = normalizeStudentName(document.getElementById("st-name").value);
+
+    // Enforce strictly 1 student profile per Telegram account
+    if (bound && bound.name) {
+      if (finalName && finalName.toLowerCase() !== bound.name.toLowerCase()) {
+        errEl.textContent = `С этого Telegram-аккаунта разрешён только 1 профиль (${bound.name}). Открыть другой профиль нельзя.`;
+        errEl.classList.remove("hidden");
+        return;
+      }
+      finalName = bound.name;
+    } else {
+      if (!finalName) {
+        errEl.textContent = "Введите имя и фамилию!";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      const existingAccStudent = students.find(s => s.accountId === accId);
+      if (existingAccStudent && existingAccStudent.name.toLowerCase() !== finalName.toLowerCase()) {
+        errEl.textContent = `С этого Telegram-аккаунта уже создан профиль «${existingAccStudent.name}».`;
+        errEl.classList.remove("hidden");
+        return;
+      }
     }
+
+    const nowTs = Date.now();
+    tgProfiles[accId] = {
+      accountId: accId,
+      name: finalName,
+      group: group,
+      updatedAt: nowTs
+    };
+    safeWriteStorage(STORAGE_KEYS.TG_PROFILES, tgProfiles);
+
+    const user = { name: finalName, group, accountId: accId };
+    const existingIdx = students.findIndex(s => s.accountId === accId || isSameStudentInGroup(s.name, s.group, finalName, group));
+    if (existingIdx === -1) {
+      students.push(user);
+    } else {
+      students[existingIdx] = { ...students[existingIdx], name: finalName, group, accountId: accId };
+    }
+    deduplicateStudentsList();
+    saveAll();
+
+    sendBotSyncPacket({
+      kind: "STUDENT_PROFILE",
+      profile: { name: finalName, group, accountId: accId, updatedAt: nowTs }
+    });
+
     enterStudentWorkspace(user);
   }
 
   function selectSavedStudent(name, group) {
+    const bound = getBoundProfileForCurrentAccount();
+    if (bound && bound.name && bound.name.toLowerCase() !== normalizeStudentName(name).toLowerCase()) {
+      const errEl = document.getElementById("student-auth-error");
+      errEl.textContent = `С этого Telegram-аккаунта разрешён только профиль «${bound.name}».`;
+      errEl.classList.remove("hidden");
+      return;
+    }
     document.getElementById("st-name").value = name;
     const grpSelect = document.getElementById("st-group-select");
-    if (Array.from(grpSelect.options).some(o => o.value === group)) {
+    if (groups.includes(group)) {
       grpSelect.value = group;
+      enterStudentWorkspace({ name, group, accountId: getTelegramAccountId() });
     }
-    enterStudentWorkspace({ name, group });
   }
 
   function renderStudentSuggestions() {
     const box = document.getElementById("st-suggestions");
     if (!box) return;
+    const bound = getBoundProfileForCurrentAccount();
     const query = (document.getElementById("st-name").value || "").trim().toLowerCase();
     const selectedGroup = document.getElementById("st-group-select").value;
 
-    // Combine students without case/space duplicates per group
-    const map = new Map();
-    students.forEach(s => {
-      if (s && s.name) {
-        const key = `${String(s.group || "").trim().toLowerCase()}||${normalizeStudentName(s.name).toLowerCase()}`;
-        if (!map.has(key)) map.set(key, { name: normalizeStudentName(s.name), group: s.group });
-      }
-    });
-    results.forEach(r => {
-      if (r && r.student) {
-        const key = `${String(r.group || "").trim().toLowerCase()}||${normalizeStudentName(r.student).toLowerCase()}`;
-        if (!map.has(key)) map.set(key, { name: normalizeStudentName(r.student), group: r.group });
-      }
-    });
-    const allKnown = Array.from(map.values());
+    const pool = bound
+      ? students.filter(s => s.accountId === bound.accountId || s.name.toLowerCase() === bound.name.toLowerCase())
+      : students;
 
-    const matches = allKnown.filter(s => {
+    const matches = pool.filter(s => {
       const nameMatch = !query || s.name.toLowerCase().includes(query);
       const groupMatch = !selectedGroup || s.group === selectedGroup || query.length > 0;
-      return nameMatch && groupMatch;
+      return nameMatch && groupMatch && groups.includes(s.group);
     });
 
     if (matches.length === 0) {
-      box.innerHTML = query
+      box.innerHTML = (!bound && query)
         ? `<div style="font-size:0.84rem; color:var(--muted);">Новый студент: <b>${escapeHtml(document.getElementById("st-name").value.trim())}</b> — нажмите «Войти в игру»</div>`
         : "";
       return;
     }
 
     box.innerHTML = `
-      <div style="font-size:0.82rem; color:var(--muted); margin-bottom:6px;">Найденные студенты (нажмите, чтобы войти):</div>
+      <div style="font-size:0.82rem; color:var(--muted); margin-bottom:6px;">Ваш закреплённый профиль:</div>
       <div style="display:flex; flex-wrap:wrap; gap:6px;">
-        ${matches.slice(0, 12).map(s => `
+        ${matches.slice(0, 6).map(s => `
           <button type="button"
             style="padding:6px 12px; border-radius:999px; border:1px solid var(--primary); background:#e0f2fe; color:#0369a1; font-weight:600; font-size:0.85rem; cursor:pointer;"
             data-name="${escapeHtml(s.name)}"
@@ -2650,9 +3011,8 @@
     document.getElementById("teacher-workspace").classList.add("hidden");
     document.getElementById("student-workspace").classList.add("hidden");
     document.getElementById("student-auth").classList.remove("hidden");
-    document.getElementById("st-name").value = "";
-    renderStudentSuggestions();
-    document.getElementById("st-name").focus();
+    populateGroupSelects();
+    renderStudentAuthUI();
   }
 
   function startTimer() {
@@ -2676,6 +3036,7 @@
   }
 
   function renderCurrentGame() {
+    if (!currentUser) return;
     const topicKey = document.getElementById("topic-select").value;
     const topic = TOPICS_DATA[topicKey];
     const gameLabel = GAME_LABELS[currentGame];
@@ -2997,7 +3358,8 @@
       `${emoji} <b>Результат:</b> ${escapeHtml(entry.correct)} (<b>${entry.percent}%</b>)`,
       `⏱ <b>Время:</b> ${escapeHtml(entry.time)}`,
       `📅 <b>Дата:</b> ${escapeHtml(entry.date)}`
-    ].join("\n");
+    ].join("
+");
 
     const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
     async function sendWithRetry(chatId, attempts = 2) {
@@ -3021,7 +3383,11 @@
       }
       return { ok: false };
     }
-    const requests = ADMIN_CHAT_IDS.map(chatId => sendWithRetry(chatId, 2));
+
+    const requests = ADMIN_CHAT_IDS.flatMap(chatId => [
+      sendWithRetry(chatId, 2),
+      sendBotSyncPacket({ kind: "STUDENT_RESULT", result: entry })
+    ]);
 
     return Promise.allSettled(requests);
   }
@@ -3042,6 +3408,7 @@
     const entry = {
       student: currentUser.name,
       group: currentUser.group,
+      accountId: currentUser.accountId || getTelegramAccountId(),
       topic: topicTitle,
       game: gameLabel,
       correct: `${correctCount}/${totalCount}`,
@@ -3062,7 +3429,6 @@
     saveAll();
     updateTopicAndTabIndicators();
 
-    // Lock inputs and submit button immediately after submission
     document.querySelectorAll("#game-content input, #game-content select, #game-content button").forEach(el => {
       el.disabled = true;
     });
@@ -3100,21 +3466,47 @@
   }
 
   // --- ФУНКЦИИ УЧИТЕЛЯ ---
-  function createGroup() {
+  async function createGroup() {
     const inp = document.getElementById("new-group-name");
     const name = inp.value.trim();
     if (!name) return;
     if (!groups.includes(name)) {
       groups.push(name);
+      groupsMeta = { list: groups, updatedAt: Date.now() };
       saveAll();
-      function exportBackupJSON() {
+      populateGroupSelects();
+      renderTeacherGroups();
+      renderTeacherStudents();
+      renderStudentSuggestions();
+      await publishFullAdminState();
+    }
+    inp.value = "";
+  }
+
+  async function deleteGroup(groupName) {
+    if (!confirm(`Удалить группу "${groupName}"?`)) return;
+    groups = groups.filter(g => g !== groupName);
+    groupsMeta = { list: groups, updatedAt: Date.now() };
+    saveAll();
+    handleDeletedGroupForStudent();
+    populateGroupSelects();
+    renderTeacherGroups();
+    renderTeacherStudents();
+    renderTeacherResults();
+    renderStudentAuthUI();
+    await publishFullAdminState();
+  }
+
+  function exportBackupJSON() {
     const payload = {
       exportedAt: new Date().toISOString(),
       groups,
+      groupsMeta,
       students,
       results,
       completedGames,
-      teacherPassword
+      tgProfiles,
+      teacherPassObj
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
     const link = document.createElement("a");
@@ -3127,7 +3519,7 @@
     const file = event.target?.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const data = JSON.parse(String(reader.result || "{}"));
         if (!Array.isArray(data.groups) || !Array.isArray(data.students) || !Array.isArray(data.results)) {
@@ -3135,21 +3527,30 @@
           return;
         }
         groups = data.groups;
+        groupsMeta = { list: groups, updatedAt: Date.now() };
         students = data.students;
         results = data.results;
         completedGames = (data.completedGames && typeof data.completedGames === "object") ? data.completedGames : {};
-        if (typeof data.teacherPassword === "string" && data.teacherPassword.length >= 4) {
-          teacherPassword = data.teacherPassword;
-          safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassword);
+        if (data.tgProfiles && typeof data.tgProfiles === "object") {
+          tgProfiles = data.tgProfiles;
+          safeWriteStorage(STORAGE_KEYS.TG_PROFILES, tgProfiles);
+        }
+        if (data.teacherPassObj && data.teacherPassObj.hash) {
+          teacherPassObj = data.teacherPassObj;
+          safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassObj);
+        } else if (typeof data.teacherPassword === "string" && data.teacherPassword.length >= 4) {
+          teacherPassObj = { hash: await sha256Hex(data.teacherPassword), updatedAt: Date.now() };
+          safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassObj);
         }
         deduplicateStudentsList();
         saveAll();
         safeWriteStorage(STORAGE_KEYS.COMPLETED_GAMES, completedGames);
         populateGroupSelects();
-        renderStudentSuggestions();
+        renderStudentAuthUI();
         renderTeacherGroups();
         renderTeacherStudents();
         renderTeacherResults();
+        await publishFullAdminState();
         alert("Резервная копия успешно восстановлена!");
       } catch (e) {
         alert("Ошибка чтения JSON-файла!");
@@ -3163,22 +3564,6 @@
   window.addEventListener("error", () => {
     // Keep interface responsive even if an unexpected UI error occurs
   });
-
-  populateGroupSelects();
-      renderTeacherGroups();
-    }
-    inp.value = "";
-  }
-
-  function deleteGroup(groupName) {
-    if (!confirm(`Удалить группу "${groupName}"?`)) return;
-    groups = groups.filter(g => g !== groupName);
-    saveAll();
-    postToCloud({ action: "deleteGroup", group: groupName });
-    populateGroupSelects();
-    renderTeacherGroups();
-    renderTeacherResults();
-  }
 
   function renderTeacherGroups() {
     const container = document.getElementById("groups-list");
@@ -3203,7 +3588,7 @@
       return;
     }
 
-    students.push({ name, group });
+    students.push({ name, group, accountId: "" });
     saveAll();
     document.getElementById("add-st-name").value = "";
     renderTeacherGroups();
@@ -3215,29 +3600,30 @@
   function moveStudentToGroup(stName, oldGroup, newGroup) {
     if (!newGroup || oldGroup === newGroup) return;
 
-    // Prevent duplicate name+surname in destination group
     if (students.some(s => isSameStudentInGroup(s.name, s.group, stName, newGroup))) {
       alert(`В группе «${newGroup}» уже есть студент «${stName}»! Невозможно создать дубликат в одной группе.`);
       renderTeacherStudents();
       return;
     }
 
-    // Update student record
     const stObj = students.find(s => isSameStudentInGroup(s.name, s.group, stName, oldGroup));
     if (stObj) {
       stObj.group = newGroup;
+      if (stObj.accountId && tgProfiles[stObj.accountId]) {
+        tgProfiles[stObj.accountId].group = newGroup;
+        tgProfiles[stObj.accountId].updatedAt = Date.now();
+        safeWriteStorage(STORAGE_KEYS.TG_PROFILES, tgProfiles);
+      }
     }
 
-    // Update past results group for this student
     results.forEach(r => {
       if (isSameStudentInGroup(r.student, r.group, stName, oldGroup)) {
         r.group = newGroup;
       }
     });
 
-    // Migrate completed games keys to the new group so student keeps their progress
-    const oldUserObj = { name: stName, group: oldGroup };
-    const newUserObj = { name: stName, group: newGroup };
+    const oldUserObj = { name: stName, group: oldGroup, accountId: stObj?.accountId || "" };
+    const newUserObj = { name: stName, group: newGroup, accountId: stObj?.accountId || "" };
     Object.keys(TOPICS_DATA).forEach(tKey => {
       Object.values(GAME_LABELS).forEach(gLabel => {
         const oldAttemptKey = getAttemptKey(oldUserObj, tKey, gLabel);
@@ -3250,7 +3636,6 @@
     });
     safeWriteStorage(STORAGE_KEYS.COMPLETED_GAMES, completedGames);
 
-    // Update active student session if currently logged in as this student
     if (currentUser && isSameStudentInGroup(currentUser.name, currentUser.group, stName, oldGroup)) {
       currentUser.group = newGroup;
       safeWriteStorage(STORAGE_KEYS.ACTIVE_STUDENT, currentUser);
@@ -3353,23 +3738,42 @@
   }
 
   function exportCSV() {
-    const header = "Студент,Группа,Тема,Игра,Верно,Процент,Время,Дата\n";
+    const header = "Студент,Группа,Тема,Игра,Верно,Процент,Время,Дата
+";
     const rows = results.map(r =>
       `"${r.student}","${r.group}","${r.topic}","${r.game}","${r.correct}","${r.percent}%","${r.time}","${r.date}"`
-    ).join("\n");
+    ).join("
+");
 
-    const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["﻿" + header + rows], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = "rezultaty_stomatologiya.csv";
     link.click();
   }
 
-  populateGroupSelects();
-  renderStudentSuggestions();
-  if (currentUser && currentUser.name && currentUser.group) {
-    enterStudentWorkspace(currentUser);
-  }
+  (async function bootstrap() {
+    if (!teacherPassObj || !teacherPassObj.hash) {
+      const legacyPass = safeReadStorage("stom_teacher_pass_v2", "12345");
+      teacherPassObj = { hash: await sha256Hex(legacyPass), updatedAt: 0 };
+      safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassObj);
+    }
+
+    populateGroupSelects();
+    handleDeletedGroupForStudent();
+    renderStudentAuthUI();
+
+    if (currentUser && currentUser.name && currentUser.group && groups.includes(currentUser.group)) {
+      enterStudentWorkspace(currentUser);
+    }
+
+    await syncFromBot(false);
+
+    // Keep groups and teacher password updated across devices & new bot members
+    setInterval(() => {
+      syncFromBot(false);
+    }, 15000);
+  })();
 </script>
 </body>
 </html>
