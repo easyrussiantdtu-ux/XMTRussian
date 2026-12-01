@@ -1,0 +1,2718 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Интерактивные игры по русскому языку (Стоматология)</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #f0f4f8;
+    --card: #ffffff;
+    --primary: #0284c7;
+    --primary-dark: #0369a1;
+    --accent: #10b981;
+    --danger: #ef4444;
+    --warning: #f59e0b;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #cbd5e1;
+    --radius: 14px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    background: linear-gradient(135deg, #0f172a 0%, #0284c7 100%);
+    color: white;
+    padding: 16px 24px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  header h1 { font-size: 1.2rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  header .subtitle { font-size: 0.85rem; opacity: 0.85; }
+
+  .header-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .btn-sm {
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  .btn-sm:hover { background: rgba(255,255,255,0.28); }
+  .btn-sm.active { background: #fff; color: #0f172a; }
+
+  .container { max-width: 1100px; width: 100%; margin: 20px auto; padding: 0 16px; flex: 1; }
+
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    margin-bottom: 20px;
+  }
+
+  .hidden { display: none !important; }
+
+  /* Forms & Inputs */
+  .form-group { margin-bottom: 14px; }
+  .form-group label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.9rem; }
+  input[type="text"], input[type="password"], select {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 2px solid var(--border);
+    font-size: 0.95rem;
+    background: #f8fafc;
+    color: var(--text);
+    outline: none;
+  }
+  input[type="text"]:focus, input[type="password"]:focus, select:focus { border-color: var(--primary); background: #fff; }
+
+  .btn {
+    padding: 11px 18px;
+    border: none;
+    border-radius: 10px;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .btn:hover { background: var(--primary-dark); }
+  .btn-accent { background: var(--accent); }
+  .btn-accent:hover { background: #059669; }
+  .btn-danger { background: var(--danger); padding: 6px 10px; font-size: 0.8rem; }
+
+  /* Control Bar */
+  .controls-card {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .topic-row { display: flex; flex-direction: column; gap: 8px; }
+  .topic-row label { font-weight: 700; font-size: 0.95rem; color: var(--primary-dark); }
+  .topic-row select { width: 100%; }
+
+  .game-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .tab-btn {
+    padding: 14px 12px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    background: #f8fafc;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .tab-btn:hover { border-color: var(--primary); background: #e0f2fe; }
+  .tab-btn.active {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: white;
+    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+  }
+  .tab-btn .icon { font-size: 1.4rem; }
+  .tab-btn .title { font-weight: 700; font-size: 0.95rem; }
+  .tab-btn .desc { font-size: 0.78rem; opacity: 0.85; }
+
+  /* Game Stage */
+  .game-stage {
+    min-height: 420px;
+  }
+  .stage-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .stage-header h2 { font-size: 1.1rem; line-height: 1.4; }
+
+  /* Crossword */
+  .cw-layout {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .cw-grid-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+    padding-bottom: 6px;
+  }
+  .cw-grid {
+    display: grid;
+    gap: 2px;
+    background: #94a3b8;
+    padding: 3px;
+    border-radius: 8px;
+    width: fit-content;
+  }
+  .cw-cell {
+    width: 30px;
+    height: 30px;
+    background: #1e293b;
+    position: relative;
+  }
+  .cw-cell.active { background: #fff; }
+  .cw-cell span {
+    position: absolute;
+    top: 1px;
+    left: 2px;
+    font-size: 8px;
+    font-weight: 700;
+    color: #475569;
+    pointer-events: none;
+  }
+  .cw-cell input {
+    width: 100%;
+    height: 100%;
+    border: none;
+    text-align: center;
+    font-weight: 700;
+    font-size: 14px;
+    text-transform: uppercase;
+    background: transparent;
+    outline: none;
+    padding: 0;
+  }
+  .cw-cell input:focus { background: #e0f2fe; }
+  .cw-cell.correct input { background: #dcfce7; color: #166534; }
+  .cw-cell.wrong input { background: #fee2e2; color: #991b1b; }
+
+  /* Quiz & Matching */
+  .quiz-item {
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+  }
+  .quiz-item h4 { margin-bottom: 8px; font-size: 0.96rem; line-height: 1.4; }
+  .quiz-opt {
+    display: block;
+    margin: 6px 0;
+    cursor: pointer;
+    font-size: 0.92rem;
+  }
+
+  .match-row {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 12px;
+    align-items: center;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 10px;
+    background: #f8fafc;
+  }
+
+  .result-banner {
+    margin-top: 16px;
+    padding: 16px;
+    border-radius: 12px;
+    background: #ecfdf5;
+    border: 2px solid #10b981;
+    font-size: 0.98rem;
+  }
+
+  .error-text {
+    color: var(--danger);
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-top: 8px;
+  }
+
+  /* Teacher Dashboard */
+  .teacher-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+    font-size: 0.9rem;
+  }
+  th, td {
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  th { background: #f1f5f9; font-weight: 700; }
+  .badge {
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.8rem;
+  }
+  .badge-good { background: #dcfce7; color: #166534; }
+  .badge-mid { background: #fef3c7; color: #92400e; }
+  .badge-low { background: #fee2e2; color: #991b1b; }
+
+  @media (max-width: 760px) {
+    .game-tabs, .cw-layout, .teacher-grid, .match-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🦷 Русский язык — Стоматология (15 тем)</h1>
+    <div class="subtitle" id="header-user-info">Учебная игровая платформа (I курс, I семестр)</div>
+  </div>
+  <div class="header-actions">
+    <button type="button" class="btn-sm active" id="nav-student" onclick="switchMode('student')">👨‍🎓 Студент</button>
+    <button type="button" class="btn-sm" id="nav-teacher" onclick="switchMode('teacher')">🔒 Учитель (Контроль)</button>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- 1. РЕГИСТРАЦИЯ СТУДЕНТА -->
+  <section id="student-auth" class="card">
+    <h2 style="margin-bottom: 12px;">Регистрация студента</h2>
+    <div class="form-group">
+      <label for="st-name">Имя и Фамилия:</label>
+      <input type="text" id="st-name" placeholder="Например: Алишер Каримов" />
+    </div>
+    <div class="form-group">
+      <label for="st-group-select">Выберите группу:</label>
+      <select id="st-group-select"></select>
+    </div>
+    <button type="button" class="btn" onclick="registerStudent()">Войти в игру</button>
+  </section>
+
+  <!-- 2. ИГРОВАЯ ПАНЕЛЬ СТУДЕНТА -->
+  <div id="student-workspace" class="hidden">
+    <section class="card controls-card">
+      <div class="topic-row">
+        <label for="topic-select">Выберите грамматическую тему (15 вопросов в каждой теме):</label>
+        <select id="topic-select" onchange="renderCurrentGame()">
+          <option value="topic_1">Тема № 1. Простое предложение. Способы выражения главных членов предложения. Выражение субъективно-предикативных отношений</option>
+          <option value="topic_2">Тема № 2. Подлежащее. Имя существительное. Категория рода, числа и падежа. Разряды существительных. Одушевлённость-неодушевлённость</option>
+          <option value="topic_3">Тема № 3. Подлежащее (продолжение). Местоимение. Классификация местоимений</option>
+          <option value="topic_4">Тема № 4. Подлежащее (продолжение). Имя числительное. Классификация и склонение числительных</option>
+          <option value="topic_5">Тема № 5. Сказуемое, выраженное глаголом</option>
+          <option value="topic_6">Тема № 6. Второстепенные члены предложения, способы их выражения</option>
+          <option value="topic_7">Тема № 7. Второстепенные члены предложения. Имя прилагательное. Причастие</option>
+          <option value="topic_8">Тема № 8. Сложное предложение, особенности его построения</option>
+          <option value="topic_9">Тема № 9. Сложное предложение. Сложносочинённое предложение (ССП)</option>
+          <option value="topic_10">Тема № 10. Сложноподчинённое предложение (СПП)</option>
+          <option value="topic_11">Тема № 11. Функциональные стили языка. Научный стиль речи и его основные черты</option>
+          <option value="topic_12">Тема № 12. Профессиональный язык врача как микроязык специальности. Медицинская терминология</option>
+          <option value="topic_13">Тема № 13. Монологическая речь. Монолог-описание и схема его предъявления</option>
+          <option value="topic_14">Тема № 14. Описание квалификации лица, предмета, процесса, явления</option>
+          <option value="topic_15">Тема № 15. Описание классификации предметов, явлений</option>
+        </select>
+      </div>
+
+      <div class="game-tabs">
+        <button type="button" class="tab-btn active" id="tab-crossword" onclick="selectGame('crossword')">
+          <span class="icon">🧩</span>
+          <span class="title">Кроссворд (1–5)</span>
+          <span class="desc">5 вопросов по теме</span>
+        </button>
+        <button type="button" class="tab-btn" id="tab-quiz" onclick="selectGame('quiz')">
+          <span class="icon">❓</span>
+          <span class="title">Тест (6–10)</span>
+          <span class="desc">5 вопросов по теме</span>
+        </button>
+        <button type="button" class="tab-btn" id="tab-match" onclick="selectGame('match')">
+          <span class="icon">🔗</span>
+          <span class="title">Игра: Соответствие (11–15)</span>
+          <span class="desc">5 заданий по теме</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card game-stage">
+      <div class="stage-header">
+        <h2 id="game-title">Кроссворд</h2>
+        <div style="font-weight:600; color:var(--primary);" id="timer-box">Время: 00:00</div>
+      </div>
+      <div id="game-content"></div>
+      <div id="result-area" class="result-banner hidden"></div>
+    </section>
+  </div>
+
+  <!-- 3. ВХОД ДЛЯ УЧИТЕЛЯ (ПАРОЛЬ) -->
+  <section id="teacher-login" class="card hidden" style="max-width: 440px; margin: 20px auto;">
+    <h2 style="margin-bottom: 8px;">🔒 Вход для преподавателя</h2>
+    <p style="font-size: 0.9rem; color: var(--muted); margin-bottom: 14px;">
+      Введите пароль для доступа к результатам и управлению группами.
+    </p>
+    <div class="form-group">
+      <label for="teacher-pass-input">Пароль преподавателя:</label>
+      <input type="password" id="teacher-pass-input" placeholder="Введите пароль..." onkeydown="if(event.key==='Enter') checkTeacherPassword()" />
+    </div>
+    <button type="button" class="btn" style="width:100%;" onclick="checkTeacherPassword()">Войти в панель учителя</button>
+    <div id="teacher-login-error" class="error-text hidden">Неверный пароль! Попробуйте ещё раз.</div>
+  </section>
+
+  <!-- 4. ПАНЕЛЬ УЧИТЕЛЯ -->
+  <section id="teacher-workspace" class="hidden">
+    <div class="teacher-grid">
+      <div class="card">
+        <h3 style="margin-bottom:10px;">Управление группами</h3>
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <input type="text" id="new-group-name" placeholder="Новая группа (напр. Стом-101)" />
+          <button type="button" class="btn" onclick="createGroup()">Создать</button>
+        </div>
+        <div id="groups-list"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:10px;">Добавить студента и сменить пароль</h3>
+        <div class="form-group">
+          <input type="text" id="add-st-name" placeholder="Имя и Фамилия студента" />
+        </div>
+        <div class="form-group">
+          <select id="add-st-group"></select>
+        </div>
+        <button type="button" class="btn btn-accent" onclick="addStudentManually()">Добавить студента</button>
+
+        <hr style="margin: 16px 0; border: none; border-top: 1px solid var(--border);" />
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="new-teacher-pass" placeholder="Новый пароль учителя" />
+          <button type="button" class="btn" onclick="changeTeacherPassword()">Сохранить</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+        <h3>Онлайн-контроль результатов и процентов (%)</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <select id="filter-group" style="width:auto;" onchange="renderTeacherResults()">
+            <option value="ALL">Все группы</option>
+          </select>
+          <button type="button" class="btn btn-accent" onclick="exportCSV()">📥 Скачать CSV</button>
+          <button type="button" class="btn btn-danger" onclick="logoutTeacher()">Выйти</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Студент</th>
+              <th>Группа</th>
+              <th>Тема</th>
+              <th>Игра</th>
+              <th>Верно</th>
+              <th>Процент (%)</th>
+              <th>Время</th>
+              <th>Дата</th>
+            </tr>
+          </thead>
+          <tbody id="results-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  const tg = window.Telegram?.WebApp;
+  if (tg) tg.expand();
+
+  const TELEGRAM_BOT_TOKEN = "9038053252:AAHlp10An03eoOHl2uO8QA_ilZh9RjJgzr8";
+  const ADMIN_CHAT_IDS = ["5808656168", "8235729058"];
+
+  const STORAGE_KEYS = {
+    GROUPS: "stom_groups_v2",
+    STUDENTS: "stom_students_v2",
+    RESULTS: "stom_results_v2",
+    TEACHER_PASS: "stom_teacher_pass_v2"
+  };
+
+  function safeReadStorage(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function safeWriteStorage(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      // Ignore storage quota restrictions
+    }
+  }
+
+  let groups = safeReadStorage(STORAGE_KEYS.GROUPS, ["Стом-101", "Стом-102"]);
+  let students = safeReadStorage(STORAGE_KEYS.STUDENTS, []);
+  let results = safeReadStorage(STORAGE_KEYS.RESULTS, []);
+  let teacherPassword = safeReadStorage(STORAGE_KEYS.TEACHER_PASS, "12345");
+  let isTeacherUnlocked = false;
+
+  let currentUser = null;
+  let currentGame = "crossword";
+  let seconds = 0;
+  let timerId = null;
+
+  const TOPICS_DATA = {
+  "topic_1": {
+    "title": "Тема № 1. Простое предложение. Способы выражения главных членов предложения. Выражение субъективно-предикативных отношений",
+    "crossword": {
+      "rows": 12,
+      "cols": 13,
+      "words": [
+        {
+          "num": 1,
+          "dir": "H",
+          "row": 0,
+          "col": 0,
+          "answer": "ОДНОСОСТАВНОЕ",
+          "clue": "Предложение, грамматическая основа которого состоит только из одного главного члена. (13)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 1,
+          "answer": "ДВУСОСТАВНОЕ",
+          "clue": "Предложение, грамматическая основа которого состоит из обоих главных членов — подлежащего и сказуемого. (12)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 2,
+          "col": 6,
+          "answer": "СКАЗУЕМОЕ",
+          "clue": "Главный член предложения, обозначающий действие или признак подлежащего. (9)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 4,
+          "col": 0,
+          "answer": "ПОДЛЕЖАЩЕЕ",
+          "clue": "Главный член предложения, обозначающий предмет речи и отвечающий на вопросы «кто?» или «что?». (10)"
+        },
+        {
+          "num": 5,
+          "dir": "H",
+          "row": 9,
+          "col": 4,
+          "answer": "ПРОСТОЕ",
+          "clue": "Предложение, в котором имеется только одна грамматическая основа. (7)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Знак препинания, который ставится между подлежащим и сказуемым, выраженными существительными в именительном падеже.",
+        "options": [
+          "Тире",
+          "Себя",
+          "Свой"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "2. Часть сказуемого, выражающая его грамматическое значение (наклонение и время) в составном именном сказуемом.",
+        "options": [
+          "Второе",
+          "Мягкий",
+          "Связка"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "3. Тип простого глагольного сказуемого, выраженного одним глаголом в форме какого-либо наклонения (например: «Врач лечит»).",
+        "options": [
+          "Краткая",
+          "Простое",
+          "Простые"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "4. Вид составного сказуемого, состоящего из вспомогательного глагола и инфинитива (например: «Студент хочет учиться»).",
+        "options": [
+          "Глагольное",
+          "Приложение",
+          "Вступление"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "5. Вид составного сказуемого, состоящего из глагола-связки и именной части (например: «Пульпит является воспалением»).",
+        "options": [
+          "Причины",
+          "Которая",
+          "Именное"
+        ],
+        "answer": 2
+      }
+    ],
+    "match": [
+      {
+        "term": "Инфинитив",
+        "def": "Неопределённая форма глагола, входящая в состав составного глагольного сказуемого."
+      },
+      {
+        "term": "Именительный",
+        "def": "Падеж, в котором обычно стоит подлежащее, выраженное именем существительным."
+      },
+      {
+        "term": "Основа",
+        "def": "Подлежащее и сказуемое вместе образуют грамматическую ... предложения."
+      },
+      {
+        "term": "Предикативные",
+        "def": "Отношения между подлежащим и сказуемым, выражающие связь предмета и его признака во времени и модальности."
+      },
+      {
+        "term": "Являться",
+        "def": "Распространённый в научной речи глагол-связка в предложении: «Язык ... средством общения» (инфинитив)."
+      }
+    ]
+  },
+  "topic_2": {
+    "title": "Тема № 2. Подлежащее. Имя существительное. Категория рода, числа и падежа. Разряды существительных. Одушевлённость-неодушевлённость",
+    "crossword": {
+      "rows": 13,
+      "cols": 15,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 1,
+          "answer": "МУЖСКОЙ",
+          "clue": "Грамматический род существительных «зуб», «врач», «кариес». (7)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 3,
+          "answer": "ЖЕНСКИЙ",
+          "clue": "Грамматический род существительных «пульпа», «полость», «эмаль». (7)"
+        },
+        {
+          "num": 3,
+          "dir": "H",
+          "row": 1,
+          "col": 0,
+          "answer": "СУЩЕСТВИТЕЛЬНОЕ",
+          "clue": "Самостоятельная часть речи, обозначающая предмет и отвечающая на вопросы «кто?» или «что?». (15)"
+        },
+        {
+          "num": 4,
+          "dir": "V",
+          "row": 1,
+          "col": 13,
+          "answer": "ОДУШЕВЛЁННЫЕ",
+          "clue": "Разряд существительных, называющих живых существ, у которых в винительном падеже множественного числа форма совпадает с родительным. (12)"
+        },
+        {
+          "num": 5,
+          "dir": "H",
+          "row": 3,
+          "col": 3,
+          "answer": "СРЕДНИЙ",
+          "clue": "Грамматический род существительных «лекарство», «воспаление», «обезболивание». (7)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Разряд существительных, называющих неживые предметы и явления (например: «инструмент», «пломба»).",
+        "options": [
+          "Количественные",
+          "Действительные",
+          "Неодушевлённые"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "2. Падеж имени существительного, отвечающий на вопросы «кого?», «чего?».",
+        "options": [
+          "Подлежащее",
+          "Родительный",
+          "Придаточная"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "3. Падеж имени существительного, отвечающий на вопросы «кому?», «чему?».",
+        "options": [
+          "Дательный",
+          "Причастие",
+          "Различают"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "4. Падеж имени существительного, отвечающий на вопросы «кем?», «чем?».",
+        "options": [
+          "Качественное",
+          "Местоимение",
+          "Творительный"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "5. Падеж имени существительного, который употребляется только с предлогами и отвечает на вопросы «о ком?», «о чём?».",
+        "options": [
+          "Составные",
+          "Предложный",
+          "Воспаление"
+        ],
+        "answer": 1
+      }
+    ],
+    "match": [
+      {
+        "term": "Третье",
+        "def": "Склонение, к которому относятся существительные женского рода с нулевым окончанием и мягким знаком на конце (например: «полость», «боль»)."
+      },
+      {
+        "term": "Второе",
+        "def": "Склонение, к которому относятся существительные мужского рода с нулевым окончанием и среднего рода с окончаниями -о, -е (например: «зуб», «лекарство»)."
+      },
+      {
+        "term": "Вещественные",
+        "def": "Разряд существительных, обозначающих однородные вещества, которые нельзя посчитать, но можно измерить (например: «дентин», «цемент», «кровь»)."
+      },
+      {
+        "term": "Абстрактные",
+        "def": "Разряд существительных, обозначающих отвлечённые понятия, действия или состояния (например: «лечение», «боль», «здоровье»)."
+      },
+      {
+        "term": "Несклоняемые",
+        "def": "Существительные типа «кофе», «кашне», «алоэ», которые не изменяются по падежам и числам."
+      }
+    ]
+  },
+  "topic_3": {
+    "title": "Тема № 3. Подлежащее (продолжение). Местоимение. Классификация местоимений",
+    "crossword": {
+      "rows": 12,
+      "cols": 14,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 6,
+          "answer": "УКАЗАТЕЛЬНЫЕ",
+          "clue": "Разряд местоимений, служащих для выделения конкретного предмета из ряда других (например: «этот», «тот», «такой»). (12)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 1,
+          "col": 2,
+          "answer": "ЛИЧНЫЕ",
+          "clue": "Разряд местоимений, к которому относятся слова «я», «ты», «он», «она», «мы», «вы», «они». (6)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 1,
+          "col": 8,
+          "answer": "МЕСТОИМЕНИЕ",
+          "clue": "Часть речи, которая указывает на предметы, признаки и количества, но не называет их. (11)"
+        },
+        {
+          "num": 4,
+          "dir": "V",
+          "row": 1,
+          "col": 13,
+          "answer": "СЕБЯ",
+          "clue": "Единственное возвратное местоимение в русском языке, не имеющее формы именительного падежа. (4)"
+        },
+        {
+          "num": 5,
+          "dir": "H",
+          "row": 2,
+          "col": 0,
+          "answer": "ПРИТЯЖАТЕЛЬНЫЕ",
+          "clue": "Разряд местоимений, указывающих на принадлежность предмета (например: «мой», «твой», «наш», «свой»). (14)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Разряд местоимений, к которому относятся слова «весь», «всякий», «каждый», «сам», «любой».",
+        "options": [
+          "Прилагательное",
+          "Определительные",
+          "Притяжательные"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "2. Разряд местоимений, используемых для оформления вопроса (например: «кто?», «что?», «какой?», «чей?»).",
+        "options": [
+          "Вопросительные",
+          "Соединительные",
+          "Сопровождается"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "3. Разряд местоимений, которые служат для связи частей сложного предложения (например: «Врач, который осмотрел пациента»).",
+        "options": [
+          "Относительное",
+          "Именительный",
+          "Относительные"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "4. Разряд местоимений, указывающих на отсутствие предмета или признака (например: «никто», «ничто», «никакой»).",
+        "options": [
+          "Вещественные",
+          "Отрицательные",
+          "Объективность"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "5. Разряд местоимений, образующихся при помощи приставки кое- и суффиксов -то, -либо, -нибудь (например: «кто-то», «кое-что»).",
+        "options": [
+          "Неопределённые",
+          "Терминоэлемент",
+          "Повелительное"
+        ],
+        "answer": 0
+      }
+    ],
+    "match": [
+      {
+        "term": "Не",
+        "def": "Приставка, которая пишется в отрицательных местоимениях под ударением (например: «н...кого спросить»)."
+      },
+      {
+        "term": "Ни",
+        "def": "Приставка, которая пишется в отрицательных местоимениях без ударения (например: «н...кого не было»)."
+      },
+      {
+        "term": "Каждый",
+        "def": "Определительное местоимение в предложении: «... врач обязан соблюдать медицинскую этику»."
+      },
+      {
+        "term": "Свой",
+        "def": "Притяжательное местоимение в предложении: «Пациент жалуется на ... больной зуб» (от местоимения «он»)."
+      },
+      {
+        "term": "Три",
+        "def": "Количество слов, в которое пишутся отрицательные местоимения с предлогом (например: «ни у кого», «не с чем»)."
+      }
+    ]
+  },
+  "topic_4": {
+    "title": "Тема № 4. Подлежащее (продолжение). Имя числительное. Классификация и склонение числительных",
+    "crossword": {
+      "rows": 12,
+      "cols": 14,
+      "words": [
+        {
+          "num": 1,
+          "dir": "H",
+          "row": 0,
+          "col": 0,
+          "answer": "КОЛИЧЕСТВЕННЫЕ",
+          "clue": "Разряд числительных, отвечающих на вопрос «сколько?» (например: «два», «тридцать два»). (14)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 4,
+          "answer": "ЧИСЛИТЕЛЬНОЕ",
+          "clue": "Самостоятельная часть речи, обозначающая число, количество предметов или их порядок при счёте. (12)"
+        },
+        {
+          "num": 3,
+          "dir": "H",
+          "row": 2,
+          "col": 1,
+          "answer": "ПРОСТЫЕ",
+          "clue": "Числительные, состоящие из одного слова с одним корнем (например: «пять», «десять», «сто»). (7)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 7,
+          "col": 3,
+          "answer": "СЛОЖНЫЕ",
+          "clue": "Числительные, состоящие из одного слова с двумя корнями (например: «пятьдесят», «двести»). (7)"
+        },
+        {
+          "num": 5,
+          "dir": "H",
+          "row": 10,
+          "col": 3,
+          "answer": "ПОРЯДКОВЫЕ",
+          "clue": "Разряд числительных, отвечающих на вопрос «который?» или «какой по счёту?» (например: «первый», «восьмой»). (10)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Числительные, состоящие из двух и более слов (например: «тридцать два», «сто двадцать пять»).",
+        "options": [
+          "Составные",
+          "Латинский",
+          "Глагольное"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "2. Подразряд количественных числительных, обозначающих количество предметов как одно целое (например: «двое», «трое», «обе»).",
+        "options": [
+          "Сочинительная",
+          "Одушевлённые",
+          "Собирательные"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "3. Подразряд количественных числительных, обозначающих нецелые числа (например: «одна вторая», «три пятых»).",
+        "options": [
+          "Третье",
+          "Дробные",
+          "Круглые"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "4. Буква, которая пишется в середине числительных от 50 до 80 и от 500 до 900.",
+        "options": [
+          "Мягкий",
+          "Цепная",
+          "Сложные"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "5. Количество падежных форм, которые имеют числительные «сорок», «девяносто», «сто».",
+        "options": [
+          "От",
+          "Каждый",
+          "Две"
+        ],
+        "answer": 2
+      }
+    ],
+    "match": [
+      {
+        "term": "Обе",
+        "def": "Собирательное числительное, которое употребляется только с существительными женского рода (например: «... челюсти»)."
+      },
+      {
+        "term": "Оба",
+        "def": "Собирательное числительное, которое употребляется с существительными мужского и среднего рода (например: «... врачей»)."
+      },
+      {
+        "term": "Последняя",
+        "def": "Часть составного порядкового числительного, которая изменяется при склонении (например: в «тридцать втором» зубе)."
+      },
+      {
+        "term": "Тридцать",
+        "def": "Нормальное количество постоянных зубов у взрослого человека (запишите числительное словом)."
+      },
+      {
+        "term": "Второй",
+        "def": "Порядковое числительное, образованное от числа «два» (мужской род, именительный падеж)."
+      }
+    ]
+  },
+  "topic_5": {
+    "title": "Тема № 5. Сказуемое, выраженное глаголом",
+    "crossword": {
+      "rows": 15,
+      "cols": 13,
+      "words": [
+        {
+          "num": 1,
+          "dir": "H",
+          "row": 0,
+          "col": 0,
+          "answer": "НЕСОВЕРШЕННЫЙ",
+          "clue": "Вид глаголов, отвечающих на вопрос «что делать?» и обозначающих длительное или повторяющееся действие (например: «удалять», «лечить»). (13)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 2,
+          "answer": "СОВЕРШЕННЫЙ",
+          "clue": "Вид глаголов, отвечающих на вопрос «что сделать?» и обозначающих законченное действие (например: «удалить», «вылечить»). (11)"
+        },
+        {
+          "num": 3,
+          "dir": "H",
+          "row": 3,
+          "col": 1,
+          "answer": "ПЕРЕХОДНЫЕ",
+          "clue": "Глаголы, которые сочетаются с существительным в винительном падеже без предлога (например: «осмотреть пациента»). (10)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 12,
+          "col": 0,
+          "answer": "ГЛАГОЛ",
+          "clue": "Самостоятельная часть речи, обозначающая действие или состояние предмета и отвечающая на вопросы «что делать?», «что сделать?». (6)"
+        },
+        {
+          "num": 5,
+          "dir": "H",
+          "row": 14,
+          "col": 0,
+          "answer": "ВИД",
+          "clue": "Грамматическая категория глагола, разделяющая их на совершенный и несовершенный. (3)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Глаголы с постфиксом -ся (-сь), обозначающие действие, направленное на самого действующего лица (например: «лечиться»).",
+        "options": [
+          "Экстракция",
+          "Местоимение",
+          "Возвратные"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "2. Изменение глаголов по лицам и числам в настоящем и будущем времени.",
+        "options": [
+          "Дополнение",
+          "Спряжение",
+          "Различают"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "3. Наклонение глагола, выражающее реальное действие в настоящем, прошедшем или будущем времени.",
+        "options": [
+          "Изъявительное",
+          "Повествование",
+          "Числительное"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "4. Наклонение глагола, выражающее просьбу, совет или приказ врача пациенту (например: «откройте», «прополощите»).",
+        "options": [
+          "Двусоставное",
+          "Качественные",
+          "Повелительное"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "5. Наклонение глагола, обозначающее действие, возможное при определённом условии (образуется с частицей «бы»).",
+        "options": [
+          "Круглые",
+          "Условное",
+          "Дательный"
+        ],
+        "answer": 1
+      }
+    ],
+    "match": [
+      {
+        "term": "Безличные",
+        "def": "Глаголы, обозначающие действия или состояния, происходящие сами по себе, без действующего лица (например: «болит», «знобит»)."
+      },
+      {
+        "term": "Л",
+        "def": "Суффикс, с помощью которого образуется большинство глаголов прошедшего времени (например: «удалил», «осмотрел»)."
+      },
+      {
+        "term": "Первое",
+        "def": "Спряжение, к которому относятся глаголы-исключения «брить» и «стелить»."
+      },
+      {
+        "term": "Второе",
+        "def": "Спряжение, к которому относятся глаголы-исключения «смотреть», «видеть», «терпеть», «держать»."
+      },
+      {
+        "term": "Откройте",
+        "def": "Форма повелительного наклонения множественного числа от глагола «открыть»."
+      }
+    ]
+  },
+  "topic_6": {
+    "title": "Тема № 6. Второстепенные члены предложения, способы их выражения",
+    "crossword": {
+      "rows": 18,
+      "cols": 15,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 5,
+          "answer": "ДОПОЛНЕНИЕ",
+          "clue": "Второстепенный член предложения, обозначающий предмет и отвечающий на вопросы косвенных падежей. (10)"
+        },
+        {
+          "num": 2,
+          "dir": "H",
+          "row": 4,
+          "col": 0,
+          "answer": "НЕСОГЛАСОВАННОЕ",
+          "clue": "Определение, которое связывается с определяемым словом по способу управления или примыкания (например: «кабинет врача»). (15)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 4,
+          "col": 3,
+          "answer": "ОБСТОЯТЕЛЬСТВО",
+          "clue": "Второстепенный член предложения, обозначающий место, время, причину, цель или образ действия. (14)"
+        },
+        {
+          "num": 4,
+          "dir": "V",
+          "row": 4,
+          "col": 7,
+          "answer": "СОГЛАСОВАННОЕ",
+          "clue": "Определение, которое связывается с определяемым словом по способу согласования в роде, числе и падеже. (13)"
+        },
+        {
+          "num": 5,
+          "dir": "V",
+          "row": 4,
+          "col": 13,
+          "answer": "ОПРЕДЕЛЕНИЕ",
+          "clue": "Второстепенный член предложения, обозначающий признак предмета и отвечающий на вопросы «какой?», «чей?». (11)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Особый вид определения, выраженный существительным, которое даёт предмету другое название (например: «врач-стоматолог»).",
+        "options": [
+          "Безличные",
+          "Приложение",
+          "Выделяются"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "2. Знак препинания, который ставится между двумя нарицательными существительными при приложении (например: «зуб...антагонист»).",
+        "options": [
+          "Дефис",
+          "Мягкий",
+          "Доклад"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "3. Дополнение, выраженное именем существительным или местоимением в винительном падеже без предлога.",
+        "options": [
+          "Пульпа",
+          "Краткая",
+          "Прямое"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "4. Дополнение, выраженное формой любого косвенного падежа с предлогом или без него (кроме винительного без предлога).",
+        "options": [
+          "Основная",
+          "Косвенное",
+          "Переходные"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "5. Разряд обстоятельства, отвечающий на вопросы «где?», «куда?», «откуда?».",
+        "options": [
+          "Места",
+          "Союз",
+          "Средний"
+        ],
+        "answer": 0
+      }
+    ],
+    "match": [
+      {
+        "term": "Времени",
+        "def": "Разряд обстоятельства, отвечающий на вопросы «когда?», «как долго?», «с каких пор?»."
+      },
+      {
+        "term": "Причины",
+        "def": "Разряд обстоятельства, отвечающий на вопросы «почему?», «отчего?»."
+      },
+      {
+        "term": "Цели",
+        "def": "Разряд обстоятельства, отвечающий на вопросы «зачем?», «с какой целью?»."
+      },
+      {
+        "term": "Дополнение",
+        "def": "Член предложения, которым является слово «зуб» в предложении: «Стоматолог осмотрел больной зуб»."
+      },
+      {
+        "term": "Обстоятельство",
+        "def": "Член предложения, которым является слово «осторожно» в предложении: «Врач осторожно ввёл анестетик»."
+      }
+    ]
+  },
+  "topic_7": {
+    "title": "Тема № 7. Второстепенные члены предложения. Имя прилагательное. Причастие",
+    "crossword": {
+      "rows": 14,
+      "cols": 14,
+      "words": [
+        {
+          "num": 1,
+          "dir": "H",
+          "row": 0,
+          "col": 0,
+          "answer": "ПРИЛАГАТЕЛЬНОЕ",
+          "clue": "Самостоятельная часть речи, обозначающая признак предмета и отвечающая на вопросы «какой?», «чей?». (14)"
+        },
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 0,
+          "answer": "ПРИТЯЖАТЕЛЬНЫЕ",
+          "clue": "Разряд прилагательных, обозначающих принадлежность предмета лицу или животному и отвечающих на вопрос «чей?». (14)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 12,
+          "answer": "ОТНОСИТЕЛЬНЫЕ",
+          "clue": "Разряд прилагательных, обозначающих признак предмета через отношение к материалу, месту или времени (например: «зубной», «медицинский»). (13)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 7,
+          "col": 2,
+          "answer": "КРАТКАЯ",
+          "clue": "Форма качественного прилагательного, отвечающая на вопросы «каков?», «какова?», «каково?», «каковы?» (например: «болен», «здоров»). (7)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 11,
+          "col": 2,
+          "answer": "КАЧЕСТВЕННЫЕ",
+          "clue": "Разряд прилагательных, обозначающих признак, который может проявляться в большей или меньшей степени (например: «острый», «твёрдый»). (12)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Степень сравнения прилагательного, указывающая на то, что признак проявляется в большей степени (например: «острее», «более сложный»).",
+        "options": [
+          "Сравнительная",
+          "Двусоставное",
+          "Обстоятельство"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "2. Степень сравнения прилагательного, указывающая на высшую степень проявления признака (например: «твердейший», «самый твёрдый»).",
+        "options": [
+          "Отрицательные",
+          "Объективность",
+          "Превосходная"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "3. Особая форма глагола, которая обозначает признак предмета по действию и совмещает признаки глагола и прилагательного.",
+        "options": [
+          "Заключение",
+          "Причастие",
+          "Возвратные"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "4. Залог причастий, обозначающих признак предмета, который сам производит действие (например: «лечащий врач»).",
+        "options": [
+          "Действительные",
+          "Собирательные",
+          "Двусоставное"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "5. Залог причастий, обозначающих признак предмета, который испытывает на себе действие со стороны другого предмета (например: «удалённый зуб»).",
+        "options": [
+          "Указательные",
+          "Актуальность",
+          "Страдательные"
+        ],
+        "answer": 2
+      }
+    ],
+    "match": [
+      {
+        "term": "Оборотом",
+        "def": "Причастие вместе с зависимыми от него словами называется причастным ... ."
+      },
+      {
+        "term": "Запятая",
+        "def": "Знак препинания, которым выделяется причастный оборот, стоящий после определяемого слова."
+      },
+      {
+        "term": "Относительное",
+        "def": "Разряд прилагательного «эмалевый» в словосочетании «эмалевый слой»."
+      },
+      {
+        "term": "Качественное",
+        "def": "Разряд прилагательного «сильный» в словосочетании «сильная боль»."
+      },
+      {
+        "term": "Разрушенный",
+        "def": "Страдательное причастие прошедшего времени от глагола «разрушить» (мужской род, именительный падеж)."
+      }
+    ]
+  },
+  "topic_8": {
+    "title": "Тема № 8. Сложное предложение, особенности его построения",
+    "crossword": {
+      "rows": 13,
+      "cols": 14,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 1,
+          "answer": "СОЧИНИТЕЛЬНАЯ",
+          "clue": "Вид синтаксической связи в сложном предложении, при котором его части грамматически равноправны. (13)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 8,
+          "answer": "БЕССОЮЗНОЕ",
+          "clue": "Сложное предложение, части которого соединяются по смыслу и интонационно, без помощи союзов. (10)"
+        },
+        {
+          "num": 3,
+          "dir": "H",
+          "row": 1,
+          "col": 0,
+          "answer": "ПОДЧИНИТЕЛЬНАЯ",
+          "clue": "Вид синтаксической связи в сложном предложении, при котором одна часть (придаточная) зависит от другой (главной). (14)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 4,
+          "col": 7,
+          "answer": "СОЮЗНОЕ",
+          "clue": "Сложное предложение, части которого соединяются при помощи союзов или союзных слов. (7)"
+        },
+        {
+          "num": 5,
+          "dir": "H",
+          "row": 8,
+          "col": 0,
+          "answer": "СЛОЖНОЕ",
+          "clue": "Предложение, состоящее из двух или нескольких простых предложений (предикативных частей), объединённых по смыслу и интонационно. (7)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Служебная часть речи, связывающая однородные члены или части сложного предложения.",
+        "options": [
+          "Шейка",
+          "Но",
+          "Союз"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "2. Знак препинания, который обычно ставится между частями сложного предложения на границе простых предложений.",
+        "options": [
+          "Удаление",
+          "Запятая",
+          "Являться"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "3. Знак препинания в бессоюзном сложном предложении, если вторая часть указывает на причину или поясняет первую (например: «Врач поставил диагноз: у пациента острый пульпит»).",
+        "options": [
+          "Двоеточие",
+          "Дополнение",
+          "Критерий"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "4. Знак препинания в бессоюзном сложном предложении при резком противопоставлении или быстрой смене событий.",
+        "options": [
+          "Личные",
+          "От",
+          "Тире"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "5. Количество грамматических основ в предложении: «Гигиена важна, так как она защищает зубы от кариеса».",
+        "options": [
+          "Женский",
+          "Две",
+          "Третье"
+        ],
+        "answer": 1
+      }
+    ],
+    "match": [
+      {
+        "term": "Две",
+        "def": "Минимальное количество предикативных частей, из которых состоит сложное предложение."
+      },
+      {
+        "term": "Схема",
+        "def": "Графическое изображение структуры сложного предложения с помощью квадратных и круглых скобок."
+      },
+      {
+        "term": "Бессоюзное",
+        "def": "Вид сложного предложения по наличию союзов: «Наступила ночь, боль в зубе усилилась»."
+      },
+      {
+        "term": "Квадратные",
+        "def": "Скобки, которыми на схеме обозначается главная часть сложного предложения."
+      },
+      {
+        "term": "Круглые",
+        "def": "Скобки, которыми на схеме обозначается придаточная часть сложного предложения."
+      }
+    ]
+  },
+  "topic_9": {
+    "title": "Тема № 9. Сложное предложение. Сложносочинённое предложение (ССП)",
+    "crossword": {
+      "rows": 16,
+      "cols": 20,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 6,
+          "answer": "ПРОТИВИТЕЛЬНЫЕ",
+          "clue": "Разряд сочинительных союзов, к которому относятся союзы «а», «но», «да» (в значении «но»), «однако», «зато». (14)"
+        },
+        {
+          "num": 2,
+          "dir": "H",
+          "row": 2,
+          "col": 4,
+          "answer": "СЛОЖНОСОЧИНЁННОЕ",
+          "clue": "Сложное предложение, равноправные части которого связаны сочинительными союзами. (16)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 2,
+          "col": 4,
+          "answer": "СОЕДИНИТЕЛЬНЫЕ",
+          "clue": "Разряд сочинительных союзов, к которому относятся союзы «и», «да» (в значении «и»), «тоже», «также». (14)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 2,
+          "col": 13,
+          "answer": "И",
+          "clue": "Сочинительный союз в предложении: «Врач осмотрел зуб, ... пациент рассказал о своих жалобах» (соединительный). (1)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 4,
+          "col": 0,
+          "answer": "РАЗДЕЛИТЕЛЬНЫЕ",
+          "clue": "Разряд сочинительных союзов, к которому относятся союзы «или», «либо», «то... то», «не то... не то». (14)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Сочинительный союз в предложении: «Кариес развивается медленно, ... пульпит возникает внезапно» (противительный, сопоставление).",
+        "options": [
+          "Осмотр",
+          "А",
+          "Таким"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "2. Сочинительный союз в предложении: «Боль утихла, ... лечение необходимо продолжить» (противительный, уступка/ограничение).",
+        "options": [
+          "Но",
+          "Эмаль",
+          "Служит"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "3. Разделительный союз в предложении: «Пациенту назначат ... терапевтическое, ... хирургическое лечение».",
+        "options": [
+          "Основа",
+          "Входит",
+          "Или"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "4. Смысловые отношения в ССП с союзом «и», когда действия происходят в одно и то же время (например: «Врач сверлит зуб, и ассистент подаёт инструменты»).",
+        "options": [
+          "Несклоняемые",
+          "Одновременность",
+          "Отрицательные"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "5. Смысловые отношения в ССП с союзом «и», когда одно действие следует за другим.",
+        "options": [
+          "Последовательность",
+          "Предикативные",
+          "Числительное"
+        ],
+        "answer": 0
+      }
+    ],
+    "match": [
+      {
+        "term": "Запятая",
+        "def": "Общий второстепенный член предложения в начале ССП отменяет постановку этого знака препинания перед союзом «и»."
+      },
+      {
+        "term": "Однако",
+        "def": "Стилистически окрашенный противительный союз, близкий по значению к союзу «но» (например: «Зуб болел сильно, ... пациент терпел»)."
+      },
+      {
+        "term": "Зато",
+        "def": "Сочинительный союз в предложении: «Лечение заняло много времени, ... зуб удалось сохранить»."
+      },
+      {
+        "term": "Независимы",
+        "def": "Части сложного предложения в ССП грамматически ... друг от друга."
+      },
+      {
+        "term": "Три",
+        "def": "Количество простых предложений в составе ССП: «Приём закончился, кабинет проветрили, и инструменты отправили на стерилизацию»."
+      }
+    ]
+  },
+  "topic_10": {
+    "title": "Тема № 10. Сложноподчинённое предложение (СПП)",
+    "crossword": {
+      "rows": 15,
+      "cols": 17,
+      "words": [
+        {
+          "num": 1,
+          "dir": "H",
+          "row": 0,
+          "col": 0,
+          "answer": "СЛОЖНОПОДЧИНЁННОЕ",
+          "clue": "Сложное предложение, состоящее из главной и зависимой (придаточной) частей, связанных подчинительным союзом или союзным словом. (17)"
+        },
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 0,
+          "answer": "СОЮЗНОЕ",
+          "clue": "Самостоятельная часть речи (относительное местоимение или наречие), выполняющая роль союза и являющаяся членом предложения в придаточной части (например: «который», «где»). (7)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 2,
+          "answer": "ОПРЕДЕЛИТЕЛЬНОЕ",
+          "clue": "Вид придаточного предложения, отвечающего на вопрос «какой?» и относящегося к существительному в главной части. (15)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 0,
+          "col": 6,
+          "answer": "ПРИДАТОЧНАЯ",
+          "clue": "Зависимая часть сложноподчинённого предложения, в которой находится подчинительный союз или союзное слово. (11)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 4,
+          "col": 4,
+          "answer": "ГЛАВНАЯ",
+          "clue": "Часть сложноподчинённого предложения, от которой задаётся вопрос к придаточной части. (7)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Вид придаточного предложения, отвечающего на вопросы косвенных падежей и поясняющего глагол или слово со значением речи, мысли или чувства.",
+        "options": [
+          "Изъяснительное",
+          "Повелительное",
+          "Творительный"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "2. Вид придаточного предложения, отвечающего на вопросы «почему?», «отчего?» (союзы: «потому что», «так как»).",
+        "options": [
+          "Тридцать",
+          "Служит",
+          "Причины"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "3. Вид придаточного предложения, отвечающего на вопросы «зачем?», «с какой целью?» (союзы: «чтобы», «для того чтобы»).",
+        "options": [
+          "Средний",
+          "Цели",
+          "Мягкий"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "4. Вид придаточного предложения, отвечающего на вопрос «при каком условии?» (союзы: «если», «раз»).",
+        "options": [
+          "Условия",
+          "Первое",
+          "Сказуемое"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "5. Вид придаточного предложения, отвечающего на вопросы «когда?», «как долго?» (союзы: «когда», «пока», «как только»).",
+        "options": [
+          "Прямое",
+          "Последняя",
+          "Времени"
+        ],
+        "answer": 2
+      }
+    ],
+    "match": [
+      {
+        "term": "Места",
+        "def": "Вид придаточного предложения, отвечающего на вопросы «где?», «куда?», «откуда?»."
+      },
+      {
+        "term": "Уступки",
+        "def": "Вид придаточного предложения, обозначающего действие или факт, вопреки которому совершается действие в главной части (союзы: «хотя», «несмотря на то что»)."
+      },
+      {
+        "term": "Чтобы",
+        "def": "Подчинительный союз цели в предложении: «Инструменты стерилизуют, ... уничтожить все микроорганизмы»."
+      },
+      {
+        "term": "Если",
+        "def": "Подчинительный союз условия в предложении: «... не лечить кариес вовремя, разовьётся пульпит»."
+      },
+      {
+        "term": "Которая",
+        "def": "Союзное слово в предложении: «Бормашина, ... стоит в кабинете, оснащена современным наконечником»."
+      }
+    ]
+  },
+  "topic_11": {
+    "title": "Тема № 11. Функциональные стили языка. Научный стиль речи и его основные черты",
+    "crossword": {
+      "rows": 16,
+      "cols": 18,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 6,
+          "answer": "ПУБЛИЦИСТИЧЕСКИЙ",
+          "clue": "Функциональный стиль речи, используемый в газетах, журналах, на телевидении и в общественно-политических выступлениях. (16)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 1,
+          "col": 2,
+          "answer": "СТИЛЬ",
+          "clue": "Разновидность литературного языка, обслуживающая определённую сферу общественной деятельности (науку, искусство, быт, право). (5)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 1,
+          "col": 11,
+          "answer": "ХУДОЖЕСТВЕННЫЙ",
+          "clue": "Функциональный стиль речи, используемый в художественной литературе для создания образов и эстетического воздействия. (14)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 3,
+          "col": 0,
+          "answer": "ОФИЦИАЛЬНО-ДЕЛОВОЙ",
+          "clue": "Функциональный стиль речи, обслуживающий сферу законодательства, делопроизводства и официальных документов. (18)"
+        },
+        {
+          "num": 5,
+          "dir": "V",
+          "row": 3,
+          "col": 8,
+          "answer": "НАУЧНЫЙ",
+          "clue": "Функциональный стиль речи, который используется в научных статьях, монографиях, учебниках и лекциях. (7)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Функциональный стиль речи, используемый в повседневном неофициальном общении.",
+        "options": [
+          "Квадратные",
+          "Последняя",
+          "Разговорный"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "2. Главная стилевая черта научной речи, требующая однозначности употребления слов и терминов.",
+        "options": [
+          "Предложный",
+          "Точность",
+          "Причастие"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "3. Стилевая черта научной речи, обеспечивающая строгую последовательность изложения мыслей и доказательств.",
+        "options": [
+          "Логичность",
+          "Латинский",
+          "Точность"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "4. Стилевая черта научной речи, означающая беспристрастность изложения, отсутствие личных эмоций автора.",
+        "options": [
+          "Качественное",
+          "Определительное",
+          "Объективность"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "5. Подстиль научного стиля, к которому относятся учебники и пособия для студентов вузов.",
+        "options": [
+          "Сложноподчинённое",
+          "Научно-учебный",
+          "Следовательно"
+        ],
+        "answer": 1
+      }
+    ],
+    "match": [
+      {
+        "term": "Научно-популярный",
+        "def": "Подстиль научного стиля, предназначенный для широкого круга читателей-неспециалистов."
+      },
+      {
+        "term": "Термин",
+        "def": "Основная лексическая единица научного стиля, обозначающая строго определённое научное понятие."
+      },
+      {
+        "term": "Страдательный",
+        "def": "Залог глагольных конструкций, преобладающий в научном стиле (например: «исследование проводится», «препарат вводится»)."
+      },
+      {
+        "term": "Таким",
+        "def": "Вводное слово, используемое в научном тексте для подведения итога или вывода (например: «... образом»)."
+      },
+      {
+        "term": "Следовательно",
+        "def": "Вводное слово, указывающее на логическое следствие в научном рассуждении (синоним слова «поэтому»)."
+      }
+    ]
+  },
+  "topic_12": {
+    "title": "Тема № 12. Профессиональный язык врача как микроязык специальности. Медицинская терминология",
+    "crossword": {
+      "rows": 12,
+      "cols": 14,
+      "words": [
+        {
+          "num": 1,
+          "dir": "H",
+          "row": 0,
+          "col": 0,
+          "answer": "ТЕРМИНОЭЛЕМЕНТ",
+          "clue": "Минимальный значимый элемент медицинского термина (корень, приставка или суффикс) с закреплённым значением. (14)"
+        },
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 0,
+          "answer": "ТЕРМИНОЛОГИЯ",
+          "clue": "Совокупность всех терминов определённой отрасли науки или медицины. (12)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 8,
+          "answer": "ЛАТИНСКИЙ",
+          "clue": "Два древних классических языка, на базе которых сформирована международная медицинская терминология (назовите один из них). (9)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 0,
+          "col": 13,
+          "answer": "ТЕРМИН",
+          "clue": "Слово или словосочетание, точно обозначающее специальное понятие в медицине и стоматологии. (6)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 5,
+          "col": 3,
+          "answer": "ГРЕЧЕСКИЙ",
+          "clue": "Второй древний классический язык, давший медицине множество корней и приставок (например: «стоматос», «одонт»). (9)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Значение греко-латинского суффикса -ит (-итис) в названиях болезней (пульпит, стоматит, гингивит).",
+        "options": [
+          "Превосходная",
+          "Воспаление",
+          "Разговорный"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "2. Значение греческого корня «одонт-» в медицинских терминах (пародонт, периодонтит, одонтология).",
+        "options": [
+          "Зуб",
+          "Глагол",
+          "Краткая"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "3. Значение греческого корня «стомат-» в медицинских терминах (стоматит, стоматология).",
+        "options": [
+          "Прямое",
+          "Круглые",
+          "Рот"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "4. Значение терминоэлемента «-эктомия» в хирургической стоматологии (например: пульпэктомия).",
+        "options": [
+          "Приложение",
+          "Удаление",
+          "Условия"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "5. Значение терминоэлемента «-скопия» в диагностике (например: стоматоскопия).",
+        "options": [
+          "Осмотр",
+          "Условия",
+          "Пародонт"
+        ],
+        "answer": 0
+      }
+    ],
+    "match": [
+      {
+        "term": "Анатомические",
+        "def": "Группа медицинских терминов, обозначающих органы, ткани и части тела человека (например: «эмаль», «дентин», «пульпа»)."
+      },
+      {
+        "term": "Клинические",
+        "def": "Группа медицинских терминов, обозначающих болезни, симптомы и методы лечения (например: «кариес», «анестезия»)."
+      },
+      {
+        "term": "Профессионализмы",
+        "def": "Полуофициальные слова и выражения, используемые врачами в устной профессиональной среде вместо строгих терминов (например: «мудрый зуб», «заморозка»)."
+      },
+      {
+        "term": "Экстракция",
+        "def": "Научный стоматологический термин, являющийся синонимом русского выражения «удаление зуба»."
+      },
+      {
+        "term": "Анестезия",
+        "def": "Научный медицинский термин, обозначающий искусственное снижение или полное устранение болевой чувствительности."
+      }
+    ]
+  },
+  "topic_13": {
+    "title": "Тема № 13. Монологическая речь. Монолог-описание и схема его предъявления",
+    "crossword": {
+      "rows": 11,
+      "cols": 13,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 7,
+          "answer": "МОНОЛОГ",
+          "clue": "Развёрнутое, связное высказывание одного лица, обращённое к слушателям или читателям. (7)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 0,
+          "col": 9,
+          "answer": "РАССУЖДЕНИЕ",
+          "clue": "Функционально-смысловой тип речи, в котором доказывается какая-либо мысль, раскрываются причины и следствия. (11)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 0,
+          "col": 11,
+          "answer": "ДИАЛОГ",
+          "clue": "Форма речи, состоящая из обмена репликами между двумя или несколькими собеседниками (противоположна монологу). (6)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 1,
+          "col": 0,
+          "answer": "ПОВЕСТВОВАНИЕ",
+          "clue": "Функционально-смысловой тип речи, в котором рассказывается о событиях или этапах лечения в их временной последовательности. (13)"
+        },
+        {
+          "num": 5,
+          "dir": "V",
+          "row": 1,
+          "col": 1,
+          "answer": "ОПИСАНИЕ",
+          "clue": "Функционально-смысловой тип речи, в котором перечисляются постоянные или одновременные признаки предмета, органа или заболевания. (8)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Устное или письменное монологическое сообщение врача или студента на научную тему на конференции или занятии.",
+        "options": [
+          "Доклад",
+          "Сложное",
+          "Оборотом"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "2. Первая структурная часть научного монолога-доклада, в которой формулируется тема и актуальность проблемы.",
+        "options": [
+          "Рассуждение",
+          "Актуальность",
+          "Вступление"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "3. Центральная структурная часть монолога, в которой последовательно раскрываются признаки и свойства объекта.",
+        "options": [
+          "Прямое",
+          "Основная",
+          "Уступки"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "4. Завершающая структурная часть научного монолога, содержащая выводы и обобщения.",
+        "options": [
+          "Заключение",
+          "Различают",
+          "Односоставное"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "5. Часть речи, наиболее активно используемая в монологе-описании для характеристики признаков предмета (формы, цвета, размера).",
+        "options": [
+          "Именительный",
+          "Порядковые",
+          "Прилагательное"
+        ],
+        "answer": 2
+      }
+    ],
+    "match": [
+      {
+        "term": "Цепная",
+        "def": "Вид связи предложений в тексте, при котором каждое следующее предложение развивает мысль предыдущего (последовательно)."
+      },
+      {
+        "term": "Параллельная",
+        "def": "Вид связи предложений в тексте, при котором все предложения строятся по одной синтаксической модели и сопоставляются."
+      },
+      {
+        "term": "Тезисы",
+        "def": "Краткое содержание научного доклада или статьи, сформулированное в виде основных положений."
+      },
+      {
+        "term": "Актуальность",
+        "def": "Обоснование важности и своевременности выбранной темы в начале научного выступления."
+      },
+      {
+        "term": "Клише",
+        "def": "Устойчивое речевое выражение, характерное для научного доклада (например: «перейдём к рассмотрению...», «подводя итог...»)."
+      }
+    ]
+  },
+  "topic_14": {
+    "title": "Тема № 14. Описание квалификации лица, предмета, процесса, явления",
+    "crossword": {
+      "rows": 18,
+      "cols": 12,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 11,
+          "answer": "ЯВЛЯЕТСЯ",
+          "clue": "Глагол квалификации в предложении: «Дентин ... основной массой твёрдых тканей зуба» (настоящее время, 3-е лицо, ед. ч.). (8)"
+        },
+        {
+          "num": 2,
+          "dir": "V",
+          "row": 6,
+          "col": 1,
+          "answer": "ТВОРИТЕЛЬНЫЙ",
+          "clue": "Падеж, в котором стоит именная часть сказуемого после глагола-связки «являться» (например: «Пульпа является рыхлой тканью»). (12)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 6,
+          "col": 4,
+          "answer": "ВИНИТЕЛЬНЫЙ",
+          "clue": "Падеж, в котором стоит существительное после глагольной конструкции «представлять собой» (например: «Эмаль представляет собой ткань»). (11)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 7,
+          "col": 0,
+          "answer": "КВАЛИФИКАЦИЯ",
+          "clue": "Определение сущности, качественной характеристики, назначения или статуса лица, предмета или явления в научной речи. (12)"
+        },
+        {
+          "num": 5,
+          "dir": "H",
+          "row": 9,
+          "col": 1,
+          "answer": "РОДИТЕЛЬНЫЙ",
+          "clue": "Падеж, в котором стоит существительное после глагола «состоять из» (например: «Зуб состоит из коронки, шейки и корня»). (11)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Глагол, указывающий на внутренний состав объекта в модели: «Пародонт ... в себя десну, периодонт, цемент и альвеолярную кость».",
+        "options": [
+          "Условия",
+          "Первое",
+          "Включает"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "2. Глагол, указывающий на назначение предмета в модели: «Зонд ... для исследования кариозной полости».",
+        "options": [
+          "Включает",
+          "Служит",
+          "Условия"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "3. Глагол, обозначающий присущий предмету признак в модели: «Зубная эмаль ... высокой прочностью».",
+        "options": [
+          "Обладает",
+          "Латинский",
+          "Логичность"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "4. Глагол, описывающий течение болезни в модели: «Острый пульпит ... сильной приступообразной болью».",
+        "options": [
+          "Одушевлённые",
+          "Переходные",
+          "Сопровождается"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "5. Часть зуба, выступающая над десной и покрытая эмалью.",
+        "options": [
+          "Различают",
+          "Коронка",
+          "Тезисы"
+        ],
+        "answer": 1
+      }
+    ],
+    "match": [
+      {
+        "term": "Корень",
+        "def": "Часть зуба, расположенная в альвеоле челюсти и покрытая цементом."
+      },
+      {
+        "term": "Шейка",
+        "def": "Сужённая часть зуба, находящаяся между коронкой и корнем."
+      },
+      {
+        "term": "Пародонт",
+        "def": "Комплекс окружающих зуб тканей, удерживающих его в альвеоле."
+      },
+      {
+        "term": "Эмаль",
+        "def": "Твёрдая минерализованная ткань, покрывающая коронку зуба снаружи."
+      },
+      {
+        "term": "Пульпа",
+        "def": "Внутренняя рыхлая соединительная ткань зуба, богатая нервами и сосудами."
+      }
+    ]
+  },
+  "topic_15": {
+    "title": "Тема № 15. Описание классификации предметов, явлений",
+    "crossword": {
+      "rows": 13,
+      "cols": 16,
+      "words": [
+        {
+          "num": 1,
+          "dir": "V",
+          "row": 0,
+          "col": 8,
+          "answer": "КЛАССИФИКАЦИЯ",
+          "clue": "Научный метод распределения предметов, органов или заболеваний на группы, классы и виды по определённому признаку. (13)"
+        },
+        {
+          "num": 2,
+          "dir": "H",
+          "row": 1,
+          "col": 0,
+          "answer": "ПОДРАЗДЕЛЯЮТСЯ",
+          "clue": "Глагол классификации в предложении: «Все виды прикуса ... на физиологические и патологические» (3-е лицо, мн. ч.). (14)"
+        },
+        {
+          "num": 3,
+          "dir": "V",
+          "row": 1,
+          "col": 2,
+          "answer": "ДАТЕЛЬНЫЙ",
+          "clue": "Падеж существительного после глагола «относиться к» (например: «Ортогнатический прикус относится к физиологическому»). (9)"
+        },
+        {
+          "num": 4,
+          "dir": "H",
+          "row": 5,
+          "col": 5,
+          "answer": "ВИНИТЕЛЬНЫЙ",
+          "clue": "Падеж существительного после глагола «делиться на» (например: «Прикус делится на два вида»). (11)"
+        },
+        {
+          "num": 5,
+          "dir": "H",
+          "row": 8,
+          "col": 8,
+          "answer": "КРИТЕРИЙ",
+          "clue": "Существенный признак, на основании которого производится деление объектов на группы при классификации. (8)"
+        }
+      ]
+    },
+    "quiz": [
+      {
+        "q": "1. Глагол в пассивной конструкции классификации: «В стоматологии ... четыре основных вида патологического прикуса» (3-е лицо, мн. ч.).",
+        "options": [
+          "Критерий",
+          "Выделяются",
+          "Различают"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "2. Вводное слово, используемое для обозначения первого пункта при перечислении групп классификации.",
+        "options": [
+          "Во-первых",
+          "Критерий",
+          "Монолог"
+        ],
+        "answer": 0
+      },
+      {
+        "q": "3. Вводное слово, используемое для обозначения второго пункта при перечислении групп классификации.",
+        "options": [
+          "Простое",
+          "Двусоставное",
+          "Во-вторых"
+        ],
+        "answer": 2
+      },
+      {
+        "q": "4. Смыкание зубных рядов верхней и нижней челюстей при максимальном контакте зубов.",
+        "options": [
+          "Вид",
+          "Прикус",
+          "Монолог"
+        ],
+        "answer": 1
+      },
+      {
+        "q": "5. Вид прикуса, который является нормой и обеспечивает полноценную функцию жевания, речи и эстетики.",
+        "options": [
+          "Физиологический",
+          "Одушевлённые",
+          "Логичность"
+        ],
+        "answer": 0
+      }
+    ],
+    "match": [
+      {
+        "term": "Патологический",
+        "def": "Вид прикуса, характеризующийся отклонениями в смыкании зубных рядов и нарушением функций."
+      },
+      {
+        "term": "От",
+        "def": "Предлог в предложении: «В зависимости ... характера смыкания зубов различают несколько форм прикуса»."
+      },
+      {
+        "term": "Вид",
+        "def": "Лексическая единица классификации, обозначающая крупное подразделение в системе (например: «... прикуса»)."
+      },
+      {
+        "term": "Различают",
+        "def": "Глагол в безлично-обобщённой конструкции: «По происхождению ... врождённые и приобретённые аномалии прикуса»."
+      },
+      {
+        "term": "Входит",
+        "def": "Глагол, указывающий на вхождение элемента в состав группы: «Прогнатия ... в группу патологических прикусов»."
+      }
+    ]
+  }
+};
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function saveAll() {
+    safeWriteStorage(STORAGE_KEYS.GROUPS, groups);
+    safeWriteStorage(STORAGE_KEYS.STUDENTS, students);
+    safeWriteStorage(STORAGE_KEYS.RESULTS, results);
+  }
+
+  function populateGroupSelects() {
+    const optionsHtml = groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+    document.getElementById("st-group-select").innerHTML = optionsHtml || `<option value="Общая">Общая</option>`;
+    document.getElementById("add-st-group").innerHTML = optionsHtml;
+    document.getElementById("filter-group").innerHTML =
+      `<option value="ALL">Все группы</option>` + optionsHtml;
+  }
+
+  function switchMode(mode) {
+    document.getElementById("nav-student").classList.toggle("active", mode === "student");
+    document.getElementById("nav-teacher").classList.toggle("active", mode === "teacher");
+
+    document.getElementById("student-auth").classList.add("hidden");
+    document.getElementById("student-workspace").classList.add("hidden");
+    document.getElementById("teacher-login").classList.add("hidden");
+    document.getElementById("teacher-workspace").classList.add("hidden");
+
+    if (mode === "teacher") {
+      if (isTeacherUnlocked) {
+        document.getElementById("teacher-workspace").classList.remove("hidden");
+        renderTeacherGroups();
+        renderTeacherResults();
+      } else {
+        document.getElementById("teacher-login").classList.remove("hidden");
+        document.getElementById("teacher-login-error").classList.add("hidden");
+        document.getElementById("teacher-pass-input").value = "";
+        document.getElementById("teacher-pass-input").focus();
+      }
+    } else {
+      if (currentUser) {
+        document.getElementById("student-workspace").classList.remove("hidden");
+      } else {
+        document.getElementById("student-auth").classList.remove("hidden");
+      }
+    }
+  }
+
+  function checkTeacherPassword() {
+    const entered = document.getElementById("teacher-pass-input").value;
+    if (entered === teacherPassword) {
+      isTeacherUnlocked = true;
+      document.getElementById("teacher-login").classList.add("hidden");
+      document.getElementById("teacher-workspace").classList.remove("hidden");
+      renderTeacherGroups();
+      renderTeacherResults();
+    } else {
+      document.getElementById("teacher-login-error").classList.remove("hidden");
+    }
+  }
+
+  function changeTeacherPassword() {
+    const newPass = document.getElementById("new-teacher-pass").value.trim();
+    if (newPass.length < 4) {
+      alert("Пароль должен содержать минимум 4 символа!");
+      return;
+    }
+    teacherPassword = newPass;
+    safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassword);
+    document.getElementById("new-teacher-pass").value = "";
+    alert("Пароль преподавателя успешно обновлён!");
+  }
+
+  function logoutTeacher() {
+    isTeacherUnlocked = false;
+    switchMode("student");
+  }
+
+  function registerStudent() {
+    const name = document.getElementById("st-name").value.trim();
+    const group = document.getElementById("st-group-select").value;
+    if (!name) {
+      alert("Введите имя и фамилию!");
+      return;
+    }
+    currentUser = { name, group };
+    if (!students.some(s => s.name === name && s.group === group)) {
+      students.push(currentUser);
+      saveAll();
+    }
+    document.getElementById("header-user-info").textContent = `${name} • Группа: ${group}`;
+    document.getElementById("student-auth").classList.add("hidden");
+    document.getElementById("student-workspace").classList.remove("hidden");
+    renderCurrentGame();
+  }
+
+  function startTimer() {
+    clearInterval(timerId);
+    seconds = 0;
+    document.getElementById("timer-box").textContent = "Время: 00:00";
+    timerId = setInterval(() => {
+      seconds++;
+      const m = String(Math.floor(seconds / 60)).padStart(2, "0");
+      const s = String(seconds % 60).padStart(2, "0");
+      document.getElementById("timer-box").textContent = `Время: ${m}:${s}`;
+    }, 1000);
+  }
+
+  function selectGame(game) {
+    currentGame = game;
+    ["crossword", "quiz", "match"].forEach(g => {
+      document.getElementById(`tab-${g}`).classList.toggle("active", g === game);
+    });
+    renderCurrentGame();
+  }
+
+  function renderCurrentGame() {
+    const topicKey = document.getElementById("topic-select").value;
+    const topic = TOPICS_DATA[topicKey];
+    const resultArea = document.getElementById("result-area");
+    resultArea.classList.add("hidden");
+    startTimer();
+
+    if (currentGame === "crossword") {
+      document.getElementById("game-title").textContent = `Кроссворд: ${topic.title}`;
+      renderCrossword(topic.crossword);
+    } else if (currentGame === "quiz") {
+      document.getElementById("game-title").textContent = `Тест: ${topic.title}`;
+      renderQuiz(topic.quiz);
+    } else if (currentGame === "match") {
+      document.getElementById("game-title").textContent = `Соответствие: ${topic.title}`;
+      renderMatch(topic.match);
+    }
+  }
+
+  // --- 1. КРОССВОРД (Вопросы 1-5) ---
+  function renderCrossword(cw) {
+    const sol = Array.from({ length: cw.rows }, () => Array(cw.cols).fill(null));
+    const nums = Array.from({ length: cw.rows }, () => Array(cw.cols).fill(null));
+
+    cw.words.forEach(w => {
+      if (nums[w.row][w.col]) {
+        if (!String(nums[w.row][w.col]).includes(String(w.num))) {
+          nums[w.row][w.col] = `${nums[w.row][w.col]}/${w.num}`;
+        }
+      } else {
+        nums[w.row][w.col] = w.num;
+      }
+      for (let i = 0; i < w.answer.length; i++) {
+        const r = w.dir === "H" ? w.row : w.row + i;
+        const c = w.dir === "H" ? w.col + i : w.col;
+        sol[r][c] = w.answer[i];
+      }
+    });
+
+    let gridHtml = `<div class="cw-grid-scroll"><div class="cw-grid" style="grid-template-columns: repeat(${cw.cols}, 30px);">`;
+    for (let r = 0; r < cw.rows; r++) {
+      for (let c = 0; c < cw.cols; c++) {
+        const active = sol[r][c] !== null;
+        gridHtml += `<div class="cw-cell ${active ? "active" : ""}">`;
+        if (nums[r][c]) gridHtml += `<span>${nums[r][c]}</span>`;
+        if (active) {
+          gridHtml += `<input maxlength="1" id="cw-${r}-${c}" oninput="this.value=this.value.toUpperCase()" />`;
+        }
+        gridHtml += `</div>`;
+      }
+    }
+    gridHtml += `</div></div>`;
+
+    const hClues = cw.words.filter(w => w.dir === "H").map(w => `<li><b>${w.num}.</b> ${escapeHtml(w.clue)}</li>`).join("");
+    const vClues = cw.words.filter(w => w.dir === "V").map(w => `<li><b>${w.num}.</b> ${escapeHtml(w.clue)}</li>`).join("");
+
+    document.getElementById("game-content").innerHTML = `
+      <div class="cw-layout">
+        ${gridHtml}
+        <div>
+          ${hClues ? `<h4 style="margin-bottom:6px; color:var(--primary);">По горизонтали (→):</h4><ul style="padding-left:18px; margin-bottom:12px; font-size:0.9rem;">${hClues}</ul>` : ""}
+          ${vClues ? `<h4 style="margin-bottom:6px; color:var(--primary);">По вертикали (↓):</h4><ul style="padding-left:18px; font-size:0.9rem;">${vClues}</ul>` : ""}
+        </div>
+      </div>
+      <button type="button" class="btn btn-accent" style="margin-top:16px;" onclick="checkCrossword()">Проверить кроссворд</button>
+    `;
+  }
+
+  function checkCrossword() {
+    const topicKey = document.getElementById("topic-select").value;
+    const cw = TOPICS_DATA[topicKey].crossword;
+    let correctWords = 0;
+
+    document.querySelectorAll(".cw-cell.active").forEach(el => el.classList.remove("correct", "wrong"));
+
+    cw.words.forEach(w => {
+      let wordVal = "";
+      for (let i = 0; i < w.answer.length; i++) {
+        const r = w.dir === "H" ? w.row : w.row + i;
+        const c = w.dir === "H" ? w.col + i : w.col;
+        const inp = document.getElementById(`cw-${r}-${c}`);
+        const ch = (inp.value || "").toUpperCase();
+        wordVal += ch;
+        inp.parentElement.classList.add(ch === w.answer[i] ? "correct" : "wrong");
+      }
+      if (wordVal === w.answer) correctWords++;
+    });
+
+    recordResult("Кроссворд", correctWords, cw.words.length);
+  }
+
+  // --- 2. ТЕСТ (Вопросы 6-10) ---
+  function renderQuiz(quiz) {
+    const html = quiz.map((item, idx) => `
+      <div class="quiz-item">
+        <h4>${escapeHtml(item.q)}</h4>
+        ${item.options.map((opt, oIdx) => `
+          <label class="quiz-opt">
+            <input type="radio" name="q-${idx}" value="${oIdx}" /> ${escapeHtml(opt)}
+          </label>
+        `).join("")}
+      </div>
+    `).join("");
+
+    document.getElementById("game-content").innerHTML = `
+      ${html}
+      <button type="button" class="btn btn-accent" onclick="checkQuiz()">Завершить тест</button>
+    `;
+  }
+
+  function checkQuiz() {
+    const topicKey = document.getElementById("topic-select").value;
+    const quiz = TOPICS_DATA[topicKey].quiz;
+    let correct = 0;
+
+    quiz.forEach((item, idx) => {
+      const checked = document.querySelector(`input[name="q-${idx}"]:checked`);
+      if (checked && Number(checked.value) === item.answer) correct++;
+    });
+
+    recordResult("Тест", correct, quiz.length);
+  }
+
+  // --- 3. СООТВЕТСТВИЕ (Вопросы 11-15) ---
+  function renderMatch(pairs) {
+    const defs = [...pairs].sort(() => Math.random() - 0.5);
+    const rowsHtml = pairs.map((p, idx) => `
+      <div class="match-row">
+        <strong>${idx + 1}. ${escapeHtml(p.term)}</strong>
+        <select id="match-sel-${idx}">
+          <option value="">-- Выберите определение --</option>
+          ${defs.map(d => `<option value="${escapeHtml(d.def)}">${escapeHtml(d.def)}</option>`).join("")}
+        </select>
+      </div>
+    `).join("");
+
+    document.getElementById("game-content").innerHTML = `
+      ${rowsHtml}
+      <button type="button" class="btn btn-accent" onclick="checkMatch()">Проверить соответствие</button>
+    `;
+  }
+
+  function checkMatch() {
+    const topicKey = document.getElementById("topic-select").value;
+    const pairs = TOPICS_DATA[topicKey].match;
+    let correct = 0;
+
+    pairs.forEach((p, idx) => {
+      const val = document.getElementById(`match-sel-${idx}`).value;
+      if (val === p.def) correct++;
+    });
+
+    recordResult("Соответствие", correct, pairs.length);
+  }
+
+  // --- ОТПРАВКА РЕЗУЛЬТАТА В TELEGRAM БОТ ОБОИМ АДМИНАМ ---
+  async function sendResultToTelegramAdmins(entry) {
+    const emoji = entry.percent >= 80 ? "🟢" : entry.percent >= 50 ? "🟡" : "🔴";
+    const tgUser = tg?.initDataUnsafe?.user;
+    const tgUsername = tgUser?.username ? ` (@${tgUser.username})` : "";
+    const text = [
+      `📊 <b>Новый результат студента!</b>`,
+      ``,
+      `👨‍🎓 <b>Студент:</b> ${escapeHtml(entry.student)}${escapeHtml(tgUsername)}`,
+      `👥 <b>Группа:</b> ${escapeHtml(entry.group)}`,
+      `📚 <b>Тема:</b> ${escapeHtml(entry.topic)}`,
+      `🎮 <b>Игра:</b> ${escapeHtml(entry.game)}`,
+      `${emoji} <b>Результат:</b> ${escapeHtml(entry.correct)} (<b>${entry.percent}%</b>)`,
+      `⏱ <b>Время:</b> ${escapeHtml(entry.time)}`,
+      `📅 <b>Дата:</b> ${escapeHtml(entry.date)}`
+    ].join("\n");
+
+    const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+    const requests = ADMIN_CHAT_IDS.map(chatId =>
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: text,
+          parse_mode: "HTML"
+        })
+      }).then(res => res.json())
+    );
+
+    return Promise.allSettled(requests);
+  }
+
+  // --- СОХРАНЕНИЕ РЕЗУЛЬТАТА И ПРОЦЕНТА ---
+  async function recordResult(gameLabel, correctCount, totalCount) {
+    clearInterval(timerId);
+    const percent = Math.round((correctCount / totalCount) * 100);
+    const topicKey = document.getElementById("topic-select").value;
+    const topicTitle = TOPICS_DATA[topicKey].title;
+
+    const entry = {
+      student: currentUser.name,
+      group: currentUser.group,
+      topic: topicTitle,
+      game: gameLabel,
+      correct: `${correctCount}/${totalCount}`,
+      percent: percent,
+      time: `${seconds} сек`,
+      date: new Date().toLocaleString("ru-RU")
+    };
+
+    results.unshift(entry);
+    saveAll();
+
+    const resultArea = document.getElementById("result-area");
+    resultArea.classList.remove("hidden");
+    resultArea.innerHTML = `
+      <strong>Результат сохранён!</strong><br/>
+      Студент: <b>${escapeHtml(entry.student)}</b> (${escapeHtml(entry.group)})<br/>
+      Правильных ответов: <b>${escapeHtml(entry.correct)}</b> • Процент: <b>${percent}%</b> • Время: <b>${escapeHtml(entry.time)}</b>
+      <div id="tg-delivery-status" style="margin-top:8px; font-size:0.88rem; color:#0369a1;">⏳ Отправка результата преподавателям в Telegram...</div>
+    `;
+
+    try {
+      const outcomes = await sendResultToTelegramAdmins(entry);
+      const anySuccess = outcomes.some(o => o.status === "fulfilled" && o.value && o.value.ok);
+      const statusEl = document.getElementById("tg-delivery-status");
+      if (statusEl) {
+        if (anySuccess) {
+          statusEl.style.color = "#166534";
+          statusEl.textContent = "✅ Результат успешно отправлен преподавателям в Telegram!";
+        } else {
+          statusEl.style.color = "#b45309";
+          statusEl.textContent = "⚠️ Результат сохранён локально (убедитесь, что преподаватели нажали /start в боте).";
+        }
+      }
+    } catch (e) {
+      const statusEl = document.getElementById("tg-delivery-status");
+      if (statusEl) {
+        statusEl.style.color = "#b45309";
+        statusEl.textContent = "⚠️ Нет соединения с Telegram API, результат сохранён в браузере.";
+      }
+    }
+  }
+
+  // --- ФУНКЦИИ УЧИТЕЛЯ ---
+  function createGroup() {
+    const inp = document.getElementById("new-group-name");
+    const name = inp.value.trim();
+    if (!name) return;
+    if (!groups.includes(name)) {
+      groups.push(name);
+      saveAll();
+      populateGroupSelects();
+      renderTeacherGroups();
+    }
+    inp.value = "";
+  }
+
+  function deleteGroup(groupName) {
+    if (!confirm(`Удалить группу "${groupName}"?`)) return;
+    groups = groups.filter(g => g !== groupName);
+    saveAll();
+    populateGroupSelects();
+    renderTeacherGroups();
+    renderTeacherResults();
+  }
+
+  function renderTeacherGroups() {
+    const container = document.getElementById("groups-list");
+    container.innerHTML = groups.map(g => {
+      const count = students.filter(s => s.group === g).length;
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px; border-bottom:1px solid var(--border);">
+          <span><b>${escapeHtml(g)}</b> (студентов: ${count})</span>
+          <button type="button" class="btn btn-danger" data-group="${escapeHtml(g)}" onclick="deleteGroup(this.dataset.group)">Удалить</button>
+        </div>
+      `;
+    }).join("") || "<p style='color:var(--muted);'>Групп пока нет</p>";
+  }
+
+  function addStudentManually() {
+    const name = document.getElementById("add-st-name").value.trim();
+    const group = document.getElementById("add-st-group").value;
+    if (!name || !group) return;
+    students.push({ name, group });
+    saveAll();
+    document.getElementById("add-st-name").value = "";
+    renderTeacherGroups();
+    alert(`Студент ${name} добавлен в группу ${group}`);
+  }
+
+  function renderTeacherResults() {
+    const filter = document.getElementById("filter-group").value;
+    const filtered = filter === "ALL" ? results : results.filter(r => r.group === filter);
+    const tbody = document.getElementById("results-tbody");
+
+    tbody.innerHTML = filtered.map(r => {
+      const badgeClass = r.percent >= 80 ? "badge-good" : r.percent >= 50 ? "badge-mid" : "badge-low";
+      return `
+        <tr>
+          <td><b>${escapeHtml(r.student)}</b></td>
+          <td>${escapeHtml(r.group)}</td>
+          <td>${escapeHtml(r.topic)}</td>
+          <td>${escapeHtml(r.game)}</td>
+          <td>${escapeHtml(r.correct)}</td>
+          <td><span class="badge ${badgeClass}">${r.percent}%</span></td>
+          <td>${escapeHtml(r.time)}</td>
+          <td>${escapeHtml(r.date)}</td>
+        </tr>
+      `;
+    }).join("") || `<tr><td colspan="8" style="text-align:center; color:var(--muted);">Пока нет результатов</td></tr>`;
+  }
+
+  function exportCSV() {
+    const header = "Студент,Группа,Тема,Игра,Верно,Процент,Время,Дата\n";
+    const rows = results.map(r =>
+      `"${r.student}","${r.group}","${r.topic}","${r.game}","${r.correct}","${r.percent}%","${r.time}","${r.date}"`
+    ).join("\n");
+
+    const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "rezultaty_stomatologiya.csv";
+    link.click();
+  }
+
+  populateGroupSelects();
+</script>
+</body>
+</html>
