@@ -46,6 +46,7 @@
     background: linear-gradient(135deg, #0f172a 0%, #0284c7 100%);
     color: white;
     padding: 16px 24px;
+    padding-top: calc(16px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
     box-shadow: 0 4px 12px rgba(0,0,0,0.1);
     display: flex;
     flex-wrap: wrap;
@@ -580,11 +581,32 @@
 
 <script>
   const tg = window.Telegram?.WebApp;
-  if (tg) tg.expand();
+  function enterFullView() {
+    if (!tg) return;
+    try { tg.ready && tg.ready(); } catch (_) {}
+    try { tg.expand && tg.expand(); } catch (_) {}
+    try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (_) {}
+    try {
+      if (tg.requestFullscreen && !tg.isFullscreen && (!tg.isVersionAtLeast || tg.isVersionAtLeast("8.0"))) {
+        tg.requestFullscreen();
+      }
+    } catch (_) {}
+  }
+  enterFullView();
+  try {
+    if (tg && tg.onEvent) {
+      tg.onEvent("viewportChanged", () => { try { tg.expand(); } catch (_) {} });
+      tg.onEvent("fullscreenFailed", () => { try { tg.expand(); } catch (_) {} });
+    }
+  } catch (_) {}
 
-  const TELEGRAM_BOT_TOKEN = "9038053252:AAHlp10An03eoOHl2uO8QA_ilZh9RjJgzr8";
+  const TELEGRAM_BOT_TOKEN = "9038053252:AAE343xyCZJTT-ARCS1uKBB8EPl620I7Xz8";
   const ADMIN_CHAT_IDS = ["5808656168", "8235729058"];
   const BOT_SYNC_PREFIX = "[STOM_BOT_SYNC_V2]";
+
+  // Shared database for students & results (Firebase Realtime Database, REST).
+  // Paste your database URL here, e.g. "https://my-project-default-rtdb.firebaseio.com"
+  const FIREBASE_DB_URL = "https://xmt-russian-default-rtdb.firebaseio.com";
 
   const STORAGE_KEYS = {
     GROUPS: "stom_groups_v4",
@@ -876,6 +898,73 @@
     }));
   }
 
+
+  // ---- Firebase Realtime Database (REST) helpers: shared students & results ----
+  function fbHash(str) {
+    let h1 = 2166136261, h2 = 5381;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      h1 ^= c; h1 = Math.imul(h1, 16777619);
+      h2 = Math.imul(h2, 33) ^ c;
+    }
+    return (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
+  }
+  function fbStudentKey(name, group) {
+    return "s_" + fbHash(normalizeStudentName(name).toLowerCase() + "|" + String(group || "").trim().toLowerCase());
+  }
+  function fbResultKey(r) {
+    return "r_" + fbHash([r.student, r.group, r.topic, r.game, r.date].join("|"));
+  }
+  function fbUrl(path) {
+    return FIREBASE_DB_URL.replace(/\/+$/, "") + "/stom/" + path + ".json";
+  }
+  async function fbPut(path, data) {
+    if (!FIREBASE_DB_URL) return false;
+    try { const r = await fetch(fbUrl(path), { method: "PUT", body: JSON.stringify(data) }); return r.ok; } catch (_) { return false; }
+  }
+  async function fbPatch(path, data) {
+    if (!FIREBASE_DB_URL) return false;
+    try { const r = await fetch(fbUrl(path), { method: "PATCH", body: JSON.stringify(data) }); return r.ok; } catch (_) { return false; }
+  }
+  async function fbDelete(path) {
+    if (!FIREBASE_DB_URL) return false;
+    try { const r = await fetch(fbUrl(path), { method: "DELETE" }); return r.ok; } catch (_) { return false; }
+  }
+  // returns { ok:boolean, data:object|null }
+  async function fbGet(path) {
+    if (!FIREBASE_DB_URL) return { ok: false, data: null };
+    try {
+      const r = await fetch(fbUrl(path) + "?_=" + Date.now());
+      if (!r.ok) return { ok: false, data: null };
+      return { ok: true, data: await r.json() };
+    } catch (_) { return { ok: false, data: null }; }
+  }
+  function fbPushStudent(st) {
+    if (!FIREBASE_DB_URL || !st || !st.name) return;
+    fbPut("students/" + fbStudentKey(st.name, st.group), {
+      name: normalizeStudentName(st.name), group: String(st.group || "").trim(),
+      accountId: st.accountId || "", updatedAt: Date.now()
+    });
+  }
+  function fbPushResult(r) {
+    if (!FIREBASE_DB_URL || !r) return;
+    fbPut("results/" + fbResultKey(r), r);
+  }
+  // One-time upload of data that existed before the database was connected
+  async function fbSeedOnce() {
+    if (!FIREBASE_DB_URL) return;
+    const flag = "stom_fb_seeded_v1_" + (isTeacherUnlocked ? "t" : getTelegramAccountId());
+    try { if (localStorage.getItem(flag)) return; } catch (_) {}
+    const mine = getTelegramAccountId();
+    const stMap = {}, rsMap = {};
+    students.forEach(s => { if (s && s.name && (isTeacherUnlocked || s.accountId === mine)) stMap[fbStudentKey(s.name, s.group)] = { name: s.name, group: s.group, accountId: s.accountId || "", updatedAt: Date.now() }; });
+    results.forEach(r => { if (r && r.student && (isTeacherUnlocked || r.accountId === mine)) rsMap[fbResultKey(r)] = r; });
+    let ok = true;
+    if (Object.keys(stMap).length) ok = (await fbPatch("students", stMap)) && ok;
+    if (Object.keys(rsMap).length) ok = (await fbPatch("results", rsMap)) && ok;
+    if (ok) { try { localStorage.setItem(flag, "1"); } catch (_) {} }
+  }
+
   // ---- Per-Telegram-account profile stored in Telegram CloudStorage (synced across the user's devices) ----
   function cloudGet(key) {
     return new Promise((resolve) => {
@@ -939,6 +1028,7 @@
       } catch (_) {}
 
       let latestAdminState = null;
+      let changedFromDb = false;
       const remoteStudents = [];
       const remoteResults = [];
 
@@ -973,12 +1063,32 @@
         }
       }
 
+      let fbStudentsOk = false;
+      if (FIREBASE_DB_URL) {
+        await fbSeedOnce();
+        const [fs, fr] = await Promise.all([fbGet("students"), fbGet("results")]);
+        if (fs.ok) {
+          fbStudentsOk = true;
+          const list = fs.data ? Object.values(fs.data) : [];
+          if (isTeacherUnlocked) {
+            // Teacher view: database is the source of truth (so deletions/moves propagate)
+            const next = list.filter(p => p && p.name).map(p => ({
+              name: normalizeStudentName(p.name), group: String(p.group || "").trim(), accountId: p.accountId || ""
+            }));
+            if (JSON.stringify(next) !== JSON.stringify(students)) { students = next; changedFromDb = true; }
+          } else {
+            list.forEach(p => remoteStudents.push(p));
+          }
+        }
+        if (fr.ok && fr.data) Object.values(fr.data).forEach(r => remoteResults.push(r));
+      }
+
       const pinnedState = await fetchPinnedAdminState();
       if (pinnedState && (!latestAdminState || pinnedState.updatedAt >= latestAdminState.updatedAt)) {
         latestAdminState = pinnedState;
       }
 
-      let changed = false;
+      let changed = changedFromDb;
 
       if (latestAdminState) {
         // Sync teacher password hash if newer than local
@@ -3096,6 +3206,12 @@
 
     const user = { name: finalName, group, accountId: accId };
     const existingIdx = students.findIndex(s => s.accountId === accId || isSameStudentInGroup(s.name, s.group, finalName, group));
+    if (FIREBASE_DB_URL && existingIdx !== -1) {
+      const old = students[existingIdx];
+      if (fbStudentKey(old.name, old.group) !== fbStudentKey(finalName, group)) {
+        fbDelete("students/" + fbStudentKey(old.name, old.group));
+      }
+    }
     if (existingIdx === -1) {
       students.push(user);
     } else {
@@ -3105,6 +3221,9 @@
     saveAll();
 
     cloudSet("stom_profile_v1", JSON.stringify(tgProfiles[accId]));
+    await fbPut("students/" + fbStudentKey(finalName, group), {
+      name: finalName, group, accountId: accId, updatedAt: nowTs
+    });
 
     sendBotSyncPacket({
       kind: "STUDENT_PROFILE",
@@ -3554,10 +3673,11 @@
       return { ok: false };
     }
 
-    const requests = ADMIN_CHAT_IDS.flatMap(chatId => [
-      sendWithRetry(chatId, 2),
+    fbPushResult(entry);
+    const requests = [
+      ...ADMIN_CHAT_IDS.map(chatId => sendWithRetry(chatId, 2)),
       sendBotSyncPacket({ kind: "STUDENT_RESULT", result: entry })
-    ]);
+    ];
 
     return Promise.allSettled(requests);
   }
@@ -3760,6 +3880,7 @@
     }
 
     students.push({ name, group, accountId: "" });
+    fbPushStudent({ name, group, accountId: "" });
     saveAll();
     document.getElementById("add-st-name").value = "";
     renderTeacherGroups();
@@ -3778,6 +3899,16 @@
     }
 
     const stObj = students.find(s => isSameStudentInGroup(s.name, s.group, stName, oldGroup));
+    if (FIREBASE_DB_URL) {
+      fbDelete("students/" + fbStudentKey(stName, oldGroup));
+      fbPushStudent({ name: stName, group: newGroup, accountId: stObj?.accountId || "" });
+      results.forEach(r => {
+        if (isSameStudentInGroup(r.student, r.group, stName, oldGroup)) {
+          fbDelete("results/" + fbResultKey(r));
+          fbPushResult({ ...r, group: newGroup });
+        }
+      });
+    }
     if (stObj) {
       stObj.group = newGroup;
       if (stObj.accountId && tgProfiles[stObj.accountId]) {
@@ -3821,6 +3952,7 @@
   }
 
   function deleteStudentFromGroup(stName, stGroup) {
+    fbDelete("students/" + fbStudentKey(stName, stGroup));
     students = students.filter(s => !isSameStudentInGroup(s.name, s.group, stName, stGroup));
     saveAll();
     renderTeacherGroups();
