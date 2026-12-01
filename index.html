@@ -28,12 +28,18 @@
   }
 
   body {
-    background: var(--bg);
+    background:
+      radial-gradient(circle at 12% 15%, rgba(2, 132, 199, 0.14), transparent 36%),
+      radial-gradient(circle at 88% 18%, rgba(16, 185, 129, 0.12), transparent 34%),
+      radial-gradient(circle at 50% 95%, rgba(14, 165, 233, 0.10), transparent 42%),
+      linear-gradient(160deg, #eef4f9 0%, #f8fafc 52%, #e6f2fa 100%);
+    background-attachment: fixed;
     color: var(--text);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
   }
+
 
   header {
     background: linear-gradient(135deg, #0f172a 0%, #0284c7 100%);
@@ -71,11 +77,52 @@
   .container { max-width: 1100px; width: 100%; margin: 20px auto; padding: 0 16px; flex: 1; }
 
   .card {
-    background: var(--card);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(203, 213, 225, 0.75);
     border-radius: var(--radius);
     padding: 20px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
     margin-bottom: 20px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .cw-cell.active.word-highlight input {
+    background: #f0f9ff;
+  }
+  .cw-cell.active.focused-cell input {
+    background: #bae6fd;
+    box-shadow: inset 0 0 0 2px var(--primary);
+  }
+  .cw-clue-item {
+    padding: 5px 8px;
+    border-radius: 8px;
+    margin-bottom: 4px;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .cw-clue-item.active-clue {
+    background: #e0f2fe;
+    color: #0369a1;
+    font-weight: 600;
+    border-left: 3px solid var(--primary);
+  }
+  @keyframes popPulse {
+    0% { transform: scale(0.96); }
+    50% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+  .cw-cell.correct, .cw-cell.wrong {
+    animation: popPulse 0.25s ease;
+  }
+  .result-remark {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    background: rgba(2, 132, 199, 0.12);
+    color: var(--primary-dark);
   }
 
   .hidden { display: none !important; }
@@ -456,6 +503,22 @@
         </div>
       </div>
       <div id="teacher-students-list" style="overflow-x:auto;"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <h3>💾 Резервная копия (JSON)</h3>
+          <div style="font-size:0.84rem; color:var(--muted);">Сохраните группы, студентов и результаты в файл или восстановите из него</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn" onclick="exportBackupJSON()">⬇️ Скачать JSON</button>
+          <label class="btn btn-accent" style="margin:0; display:inline-flex; align-items:center; gap:6px;">
+            ⬆️ Загрузить JSON
+            <input type="file" id="import-json-input" accept=".json,application/json" style="display:none;" onchange="importBackupJSON(event)" />
+          </label>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -2662,6 +2725,40 @@
   let activeCwDirection = "H";
   let lastCwCell = null;
 
+  function highlightActiveCwWord(r, c, cw) {
+    document.querySelectorAll(".cw-cell.active").forEach(el => {
+      el.classList.remove("word-highlight", "focused-cell");
+    });
+    document.querySelectorAll(".cw-clue-item").forEach(el => {
+      el.classList.remove("active-clue");
+    });
+
+    const activeInp = document.getElementById(`cw-${r}-${c}`);
+    if (activeInp) activeInp.parentElement.classList.add("focused-cell");
+
+    let matchedWord = cw.words.find(w =>
+      w.dir === activeCwDirection &&
+      (w.dir === "H" ? (w.row === r && c >= w.col && c < w.col + w.answer.length)
+                   : (w.col === c && r >= w.row && r < w.row + w.answer.length))
+    );
+    if (!matchedWord) {
+      matchedWord = cw.words.find(w =>
+        (w.dir === "H" && w.row === r && c >= w.col && c < w.col + w.answer.length) ||
+        (w.dir === "V" && w.col === c && r >= w.row && r < w.row + w.answer.length)
+      );
+    }
+    if (matchedWord) {
+      for (let i = 0; i < matchedWord.answer.length; i++) {
+        const wr = matchedWord.dir === "H" ? matchedWord.row : matchedWord.row + i;
+        const wc = matchedWord.dir === "H" ? matchedWord.col + i : matchedWord.col;
+        const cellInp = document.getElementById(`cw-${wr}-${wc}`);
+        if (cellInp) cellInp.parentElement.classList.add("word-highlight");
+      }
+      const clueEl = document.getElementById(`cw-clue-${matchedWord.dir}-${matchedWord.num}`);
+      if (clueEl) clueEl.classList.add("active-clue");
+    }
+  }
+
   function setCwDirectionForCell(r, c, cw) {
     const hasH = cw.words.some(w => w.dir === "H" && w.row === r && c >= w.col && c < w.col + w.answer.length);
     const hasV = cw.words.some(w => w.dir === "V" && w.col === c && r >= w.row && r < w.row + w.answer.length);
@@ -2672,13 +2769,13 @@
     } else if (hasV && !hasH) {
       activeCwDirection = "V";
     } else if (hasH && hasV) {
-      // Prefer word start direction if cell is start of one word
       const startsV = cw.words.some(w => w.dir === "V" && w.row === r && w.col === c);
       const startsH = cw.words.some(w => w.dir === "H" && w.row === r && w.col === c);
       if (startsV && !startsH) activeCwDirection = "V";
       else if (startsH && !startsV) activeCwDirection = "H";
     }
     lastCwCell = { r, c };
+    highlightActiveCwWord(r, c, cw);
   }
 
   function focusNextCwCell(r, c, step = 1) {
@@ -2783,8 +2880,8 @@
     }
     gridHtml += `</div></div>`;
 
-    const hClues = cw.words.filter(w => w.dir === "H").map(w => `<li><b>${w.num}.</b> ${escapeHtml(w.clue)}</li>`).join("");
-    const vClues = cw.words.filter(w => w.dir === "V").map(w => `<li><b>${w.num}.</b> ${escapeHtml(w.clue)}</li>`).join("");
+    const hClues = cw.words.filter(w => w.dir === "H").map(w => `<li class="cw-clue-item" id="cw-clue-H-${w.num}"><b>${w.num}.</b> ${escapeHtml(w.clue)}</li>`).join("");
+    const vClues = cw.words.filter(w => w.dir === "V").map(w => `<li class="cw-clue-item" id="cw-clue-V-${w.num}"><b>${w.num}.</b> ${escapeHtml(w.clue)}</li>`).join("");
 
     document.getElementById("game-content").innerHTML = `
       <div class="cw-layout">
@@ -2903,17 +3000,28 @@
     ].join("\n");
 
     const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
-    const requests = ADMIN_CHAT_IDS.map(chatId =>
-      fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: text,
-          parse_mode: "HTML"
-        })
-      }).then(res => res.json())
-    );
+    async function sendWithRetry(chatId, attempts = 2) {
+      for (let i = 0; i <= attempts; i++) {
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text: text,
+              parse_mode: "HTML"
+            })
+          });
+          const data = await res.json();
+          if (data && data.ok) return data;
+        } catch (err) {
+          if (i === attempts) throw err;
+          await new Promise(r => setTimeout(r, 500));
+        }
+      }
+      return { ok: false };
+    }
+    const requests = ADMIN_CHAT_IDS.map(chatId => sendWithRetry(chatId, 2));
 
     return Promise.allSettled(requests);
   }
@@ -2959,10 +3067,11 @@
       el.disabled = true;
     });
 
+    const remark = percent >= 80 ? "🌟 Отличный результат!" : percent >= 50 ? "👍 Хороший результат, можно повторить тему" : "📘 Рекомендуется повторить материал темы";
     const resultArea = document.getElementById("result-area");
     resultArea.classList.remove("hidden");
     resultArea.innerHTML = `
-      <strong>Результат сохранён!</strong><br/>
+      <strong>Результат сохранён!</strong> <span class="result-remark">${escapeHtml(remark)}</span><br/>
       Студент: <b>${escapeHtml(entry.student)}</b> (${escapeHtml(entry.group)})<br/>
       Правильных ответов: <b>${escapeHtml(entry.correct)}</b> • Процент: <b>${percent}%</b> • Время: <b>${escapeHtml(entry.time)}</b>
       <div id="tg-delivery-status" style="margin-top:8px; font-size:0.88rem; color:#0369a1;">⏳ Отправка результата преподавателям в Telegram...</div>
@@ -2998,7 +3107,64 @@
     if (!groups.includes(name)) {
       groups.push(name);
       saveAll();
-      populateGroupSelects();
+      function exportBackupJSON() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      groups,
+      students,
+      results,
+      completedGames,
+      teacherPassword
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "backup_stomatologiya.json";
+    link.click();
+  }
+
+  function importBackupJSON(event) {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || "{}"));
+        if (!Array.isArray(data.groups) || !Array.isArray(data.students) || !Array.isArray(data.results)) {
+          alert("Неверный формат резервной копии JSON!");
+          return;
+        }
+        groups = data.groups;
+        students = data.students;
+        results = data.results;
+        completedGames = (data.completedGames && typeof data.completedGames === "object") ? data.completedGames : {};
+        if (typeof data.teacherPassword === "string" && data.teacherPassword.length >= 4) {
+          teacherPassword = data.teacherPassword;
+          safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassword);
+        }
+        deduplicateStudentsList();
+        saveAll();
+        safeWriteStorage(STORAGE_KEYS.COMPLETED_GAMES, completedGames);
+        populateGroupSelects();
+        renderStudentSuggestions();
+        renderTeacherGroups();
+        renderTeacherStudents();
+        renderTeacherResults();
+        alert("Резервная копия успешно восстановлена!");
+      } catch (e) {
+        alert("Ошибка чтения JSON-файла!");
+      } finally {
+        event.target.value = "";
+      }
+    };
+    reader.readAsText(file, "utf-8");
+  }
+
+  window.addEventListener("error", () => {
+    // Keep interface responsive even if an unexpected UI error occurs
+  });
+
+  populateGroupSelects();
       renderTeacherGroups();
     }
     inp.value = "";
@@ -3008,6 +3174,7 @@
     if (!confirm(`Удалить группу "${groupName}"?`)) return;
     groups = groups.filter(g => g !== groupName);
     saveAll();
+    postToCloud({ action: "deleteGroup", group: groupName });
     populateGroupSelects();
     renderTeacherGroups();
     renderTeacherResults();
