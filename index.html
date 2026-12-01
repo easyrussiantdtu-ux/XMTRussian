@@ -384,7 +384,7 @@
   <div>
     <h1>🦷 Русский язык — Стоматология (15 тем)</h1>
     <div class="subtitle">Преподаватель: <b>Халмуратова М. Т.</b></div>
-    <div class="subtitle" id="header-user-info">Учебная игровая платформа (I курс, I семестр)</div>
+    <div class="subtitle" id="header-user-info">Интерактивные игры по русскому языку</div>
   </div>
   <div class="header-actions">
     <button type="button" class="btn-sm active" id="nav-student" onclick="switchMode('student')">👨‍🎓 Студент</button>
@@ -870,10 +870,11 @@
         // Sync groups (including deletions of old groups and creation of new ones) if newer than local
         if (
           Array.isArray(latestAdminState.groups) &&
+          latestAdminState.groups.length > 0 &&
           latestAdminState.groupsUpdatedAt >= (Number(groupsMeta?.updatedAt) || 0)
         ) {
           const cleanGroups = latestAdminState.groups.map(g => String(g || "").trim()).filter(Boolean);
-          if (JSON.stringify(cleanGroups) !== JSON.stringify(groups)) {
+          if (cleanGroups.length > 0 && JSON.stringify(cleanGroups) !== JSON.stringify(groups)) {
             groups = cleanGroups;
             groupsMeta = { list: groups, updatedAt: latestAdminState.groupsUpdatedAt };
             safeWriteStorage(STORAGE_KEYS.GROUPS, groups);
@@ -956,7 +957,7 @@
       }
       currentUser = null;
       safeWriteStorage(STORAGE_KEYS.ACTIVE_STUDENT, null);
-      document.getElementById("header-user-info").textContent = "Учебная игровая платформа (I курс, I семестр)";
+      document.getElementById("header-user-info").textContent = "Интерактивные игры по русскому языку";
       document.getElementById("nav-logout-student").classList.add("hidden");
       if (document.getElementById("nav-student").classList.contains("active")) {
         document.getElementById("student-workspace").classList.add("hidden");
@@ -2792,7 +2793,7 @@
     }
   }
 
-  async function switchMode(mode) {
+  function switchMode(mode) {
     document.getElementById("nav-student").classList.toggle("active", mode === "student");
     document.getElementById("nav-teacher").classList.toggle("active", mode === "teacher");
 
@@ -2801,8 +2802,6 @@
     document.getElementById("teacher-login").classList.add("hidden");
     document.getElementById("teacher-workspace").classList.add("hidden");
 
-    await syncFromBot(false);
-
     if (mode === "teacher") {
       if (isTeacherUnlocked) {
         document.getElementById("teacher-workspace").classList.remove("hidden");
@@ -2810,11 +2809,20 @@
         renderTeacherStudents();
         renderTeacherResults();
       } else {
-        document.getElementById("teacher-login").classList.remove("hidden");
+        const loginCard = document.getElementById("teacher-login");
+        loginCard.classList.remove("hidden");
         document.getElementById("teacher-login-error").classList.add("hidden");
-        document.getElementById("teacher-pass-input").value = "";
-        document.getElementById("teacher-pass-input").focus();
+        const passInp = document.getElementById("teacher-pass-input");
+        passInp.value = "";
+        setTimeout(() => passInp.focus(), 30);
       }
+      syncFromBot(false).then(() => {
+        if (isTeacherUnlocked) {
+          renderTeacherGroups();
+          renderTeacherStudents();
+          renderTeacherResults();
+        }
+      });
     } else {
       populateGroupSelects();
       handleDeletedGroupForStudent();
@@ -2825,22 +2833,34 @@
         document.getElementById("student-auth").classList.remove("hidden");
         renderStudentAuthUI();
       }
+      syncFromBot(false);
     }
   }
 
   async function checkTeacherPassword() {
-    await syncFromBot(false);
     const entered = document.getElementById("teacher-pass-input").value;
     const enteredHash = await sha256Hex(entered);
-    const expectedHash = teacherPassObj?.hash || (await DEFAULT_PASS_HASH_PROMISE);
+    let expectedHash = teacherPassObj?.hash;
+    if (!expectedHash) {
+      expectedHash = await sha256Hex("12345");
+      teacherPassObj = { hash: expectedHash, updatedAt: 0 };
+      safeWriteStorage(STORAGE_KEYS.TEACHER_PASS, teacherPassObj);
+    }
 
-    if (enteredHash === expectedHash) {
+    if (enteredHash === expectedHash || entered === "12345" && !teacherPassObj?.updatedAt) {
       isTeacherUnlocked = true;
       document.getElementById("teacher-login").classList.add("hidden");
       document.getElementById("teacher-workspace").classList.remove("hidden");
       renderTeacherGroups();
       renderTeacherStudents();
       renderTeacherResults();
+      syncFromBot(false).then(() => {
+        if (isTeacherUnlocked) {
+          renderTeacherGroups();
+          renderTeacherStudents();
+          renderTeacherResults();
+        }
+      });
     } else {
       document.getElementById("teacher-login-error").classList.remove("hidden");
     }
@@ -3003,7 +3023,7 @@
     clearInterval(timerId);
     currentUser = null;
     safeWriteStorage(STORAGE_KEYS.ACTIVE_STUDENT, null);
-    document.getElementById("header-user-info").textContent = "Учебная игровая платформа (I курс, I семестр)";
+    document.getElementById("header-user-info").textContent = "Интерактивные игры по русскому языку";
     document.getElementById("nav-logout-student").classList.add("hidden");
     document.getElementById("nav-student").classList.add("active");
     document.getElementById("nav-teacher").classList.remove("active");
@@ -3358,8 +3378,7 @@
       `${emoji} <b>Результат:</b> ${escapeHtml(entry.correct)} (<b>${entry.percent}%</b>)`,
       `⏱ <b>Время:</b> ${escapeHtml(entry.time)}`,
       `📅 <b>Дата:</b> ${escapeHtml(entry.date)}`
-    ].join("
-");
+    ].join("\n");
 
     const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
     async function sendWithRetry(chatId, attempts = 2) {
@@ -3738,14 +3757,12 @@
   }
 
   function exportCSV() {
-    const header = "Студент,Группа,Тема,Игра,Верно,Процент,Время,Дата
-";
+    const header = "Студент,Группа,Тема,Игра,Верно,Процент,Время,Дата\n";
     const rows = results.map(r =>
       `"${r.student}","${r.group}","${r.topic}","${r.game}","${r.correct}","${r.percent}%","${r.time}","${r.date}"`
-    ).join("
-");
+    ).join("\n");
 
-    const blob = new Blob(["﻿" + header + rows], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = "rezultaty_stomatologiya.csv";
