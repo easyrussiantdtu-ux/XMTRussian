@@ -2794,36 +2794,46 @@
   }
 
   function switchMode(mode) {
-    document.getElementById("nav-student").classList.toggle("active", mode === "student");
-    document.getElementById("nav-teacher").classList.toggle("active", mode === "teacher");
+    try {
+      const navSt = document.getElementById("nav-student");
+      const navTh = document.getElementById("nav-teacher");
+      if (navSt) navSt.classList.toggle("active", mode === "student");
+      if (navTh) navTh.classList.toggle("active", mode === "teacher");
 
-    document.getElementById("student-auth").classList.add("hidden");
-    document.getElementById("student-workspace").classList.add("hidden");
-    document.getElementById("teacher-login").classList.add("hidden");
-    document.getElementById("teacher-workspace").classList.add("hidden");
+      ["student-auth", "student-workspace", "teacher-login", "teacher-workspace"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add("hidden");
+      });
 
-    if (mode === "teacher") {
-      if (isTeacherUnlocked) {
-        document.getElementById("teacher-workspace").classList.remove("hidden");
-        renderTeacherGroups();
-        renderTeacherStudents();
-        renderTeacherResults();
-      } else {
-        const loginCard = document.getElementById("teacher-login");
-        loginCard.classList.remove("hidden");
-        document.getElementById("teacher-login-error").classList.add("hidden");
-        const passInp = document.getElementById("teacher-pass-input");
-        passInp.value = "";
-        setTimeout(() => passInp.focus(), 30);
-      }
-      syncFromBot(false).then(() => {
+      if (mode === "teacher") {
         if (isTeacherUnlocked) {
+          const ws = document.getElementById("teacher-workspace");
+          if (ws) ws.classList.remove("hidden");
           renderTeacherGroups();
           renderTeacherStudents();
           renderTeacherResults();
+        } else {
+          const loginCard = document.getElementById("teacher-login");
+          if (loginCard) {
+            loginCard.classList.remove("hidden");
+            loginCard.style.display = "block";
+          }
+          const errEl = document.getElementById("teacher-login-error");
+          if (errEl) errEl.classList.add("hidden");
+          const passInp = document.getElementById("teacher-pass-input");
+          if (passInp) {
+            passInp.value = "";
+            setTimeout(() => passInp.focus(), 30);
+          }
         }
-      });
-    } else {
+        syncFromBot(false).then(() => {
+          if (isTeacherUnlocked) {
+            renderTeacherGroups();
+            renderTeacherStudents();
+            renderTeacherResults();
+          }
+        }).catch(() => {});
+      } else {
       populateGroupSelects();
       handleDeletedGroupForStudent();
       if (currentUser && groups.includes(currentUser.group)) {
@@ -2849,7 +2859,7 @@
 
     if (enteredHash === expectedHash || entered === "12345" && !teacherPassObj?.updatedAt) {
       isTeacherUnlocked = true;
-      document.getElementById("teacher-login").classList.add("hidden");
+      const tl = document.getElementById("teacher-login"); if (tl) { tl.classList.add("hidden"); tl.style.display = ""; }
       document.getElementById("teacher-workspace").classList.remove("hidden");
       renderTeacherGroups();
       renderTeacherStudents();
@@ -3780,11 +3790,26 @@
     handleDeletedGroupForStudent();
     renderStudentAuthUI();
 
+    const navStudentBtn = document.getElementById("nav-student");
+    const navTeacherBtn = document.getElementById("nav-teacher");
+    if (navStudentBtn) {
+      navStudentBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchMode("student");
+      });
+    }
+    if (navTeacherBtn) {
+      navTeacherBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchMode("teacher");
+      });
+    }
+
     if (currentUser && currentUser.name && currentUser.group && groups.includes(currentUser.group)) {
       enterStudentWorkspace(currentUser);
     }
 
-    await syncFromBot(false);
+    syncFromBot(false);
 
     // Keep groups and teacher password updated across devices & new bot members
     setInterval(() => {
