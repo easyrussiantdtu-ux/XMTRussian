@@ -320,6 +320,7 @@
 <header>
   <div>
     <h1>🦷 Русский язык — Стоматология (15 тем)</h1>
+    <div class="subtitle">Преподаватель: <b>Халмуратова М. Т.</b></div>
     <div class="subtitle" id="header-user-info">Учебная игровая платформа (I курс, I семестр)</div>
   </div>
   <div class="header-actions">
@@ -331,16 +332,17 @@
 
 <main class="container">
 
-  <!-- 1. РЕГИСТРАЦИЯ СТУДЕНТА -->
+  <!-- 1. РЕГИСТРАЦИЯ И ВЫБОР СТУДЕНТА -->
   <section id="student-auth" class="card">
-    <h2 style="margin-bottom: 12px;">Регистрация студента</h2>
-    <div class="form-group">
-      <label for="st-name">Имя и Фамилия:</label>
-      <input type="text" id="st-name" placeholder="Например: Алишер Каримов" />
-    </div>
+    <h2 style="margin-bottom: 12px;">Вход / Регистрация студента</h2>
     <div class="form-group">
       <label for="st-group-select">Выберите группу:</label>
-      <select id="st-group-select"></select>
+      <select id="st-group-select" onchange="renderStudentSuggestions()"></select>
+    </div>
+    <div class="form-group">
+      <label for="st-name">Имя и Фамилия (введите для поиска или регистрации):</label>
+      <input type="text" id="st-name" autocomplete="off" placeholder="Начните вводить имя или фамилию..." oninput="renderStudentSuggestions()" />
+      <div id="st-suggestions" style="margin-top:8px;"></div>
     </div>
     <button type="button" class="btn" onclick="registerStudent()">Войти в игру</button>
   </section>
@@ -400,7 +402,8 @@
 
   <!-- 3. ВХОД ДЛЯ УЧИТЕЛЯ (ПАРОЛЬ) -->
   <section id="teacher-login" class="card hidden" style="max-width: 440px; margin: 20px auto;">
-    <h2 style="margin-bottom: 8px;">🔒 Вход для преподавателя</h2>
+    <h2 style="margin-bottom: 4px;">🔒 Вход для преподавателя</h2>
+    <div style="font-weight: 700; color: var(--primary-dark); margin-bottom: 10px;">Преподаватель: Халмуратова М. Т.</div>
     <p style="font-size: 0.9rem; color: var(--muted); margin-bottom: 14px;">
       Введите пароль для доступа к результатам и управлению группами.
     </p>
@@ -443,9 +446,23 @@
     </div>
 
     <div class="card">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+        <h3>Управление студентами (перевод из группы в группу)</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="manage-st-search" style="width:200px; padding:8px 12px;" placeholder="🔍 Поиск студента..." oninput="renderTeacherStudents()" />
+          <select id="manage-st-filter-group" style="width:auto;" onchange="renderTeacherStudents()">
+            <option value="ALL">Все группы</option>
+          </select>
+        </div>
+      </div>
+      <div id="teacher-students-list" style="overflow-x:auto;"></div>
+    </div>
+
+    <div class="card">
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
         <h3>Онлайн-контроль результатов и процентов (%)</h3>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="search-student-result" style="width:210px; padding:8px 12px;" placeholder="🔍 Поиск студента..." oninput="renderTeacherResults()" />
           <select id="filter-group" style="width:auto;" onchange="renderTeacherResults()">
             <option value="ALL">Все группы</option>
           </select>
@@ -514,6 +531,38 @@
   let teacherPassword = safeReadStorage(STORAGE_KEYS.TEACHER_PASS, "12345");
   let completedGames = safeReadStorage(STORAGE_KEYS.COMPLETED_GAMES, {});
   let isTeacherUnlocked = false;
+
+  function normalizeStudentName(name) {
+    return String(name || "").trim().replace(/\s+/g, " ");
+  }
+
+  function isSameStudentInGroup(s1Name, s1Group, s2Name, s2Group) {
+    return normalizeStudentName(s1Name).toLowerCase() === normalizeStudentName(s2Name).toLowerCase() &&
+           String(s1Group || "").trim().toLowerCase() === String(s2Group || "").trim().toLowerCase();
+  }
+
+  function deduplicateStudentsList() {
+    const unique = [];
+    students.forEach(s => {
+      if (!s || !s.name) return;
+      const cleanName = normalizeStudentName(s.name);
+      const cleanGroup = String(s.group || "").trim();
+      if (!unique.some(u => isSameStudentInGroup(u.name, u.group, cleanName, cleanGroup))) {
+        unique.push({ name: cleanName, group: cleanGroup });
+      }
+    });
+    results.forEach(r => {
+      if (!r || !r.student) return;
+      const cleanName = normalizeStudentName(r.student);
+      const cleanGroup = String(r.group || "").trim();
+      if (!unique.some(u => isSameStudentInGroup(u.name, u.group, cleanName, cleanGroup))) {
+        unique.push({ name: cleanName, group: cleanGroup });
+      }
+    });
+    students = unique;
+    safeWriteStorage(STORAGE_KEYS.STUDENTS, students);
+  }
+  deduplicateStudentsList();
 
   let currentUser = safeReadStorage(STORAGE_KEYS.ACTIVE_STUDENT, null);
   let currentGame = "crossword";
@@ -2373,6 +2422,10 @@
     document.getElementById("add-st-group").innerHTML = optionsHtml;
     document.getElementById("filter-group").innerHTML =
       `<option value="ALL">Все группы</option>` + optionsHtml;
+    const manageFilter = document.getElementById("manage-st-filter-group");
+    if (manageFilter) {
+      manageFilter.innerHTML = `<option value="ALL">Все группы</option>` + optionsHtml;
+    }
   }
 
   function switchMode(mode) {
@@ -2388,6 +2441,7 @@
       if (isTeacherUnlocked) {
         document.getElementById("teacher-workspace").classList.remove("hidden");
         renderTeacherGroups();
+        renderTeacherStudents();
         renderTeacherResults();
       } else {
         document.getElementById("teacher-login").classList.remove("hidden");
@@ -2411,6 +2465,7 @@
       document.getElementById("teacher-login").classList.add("hidden");
       document.getElementById("teacher-workspace").classList.remove("hidden");
       renderTeacherGroups();
+      renderTeacherStudents();
       renderTeacherResults();
     } else {
       document.getElementById("teacher-login-error").classList.remove("hidden");
@@ -2445,29 +2500,96 @@
   }
 
   function registerStudent() {
-    const name = document.getElementById("st-name").value.trim();
+    const name = normalizeStudentName(document.getElementById("st-name").value);
     const group = document.getElementById("st-group-select").value;
     if (!name) {
       alert("Введите имя и фамилию!");
       return;
     }
-    const user = { name, group };
-    if (!students.some(s => s.name === name && s.group === group)) {
+    const existing = students.find(s => isSameStudentInGroup(s.name, s.group, name, group));
+    const user = existing ? { name: existing.name, group: existing.group } : { name, group };
+    if (!existing) {
       students.push(user);
       saveAll();
     }
     enterStudentWorkspace(user);
   }
 
+  function selectSavedStudent(name, group) {
+    document.getElementById("st-name").value = name;
+    const grpSelect = document.getElementById("st-group-select");
+    if (Array.from(grpSelect.options).some(o => o.value === group)) {
+      grpSelect.value = group;
+    }
+    enterStudentWorkspace({ name, group });
+  }
+
+  function renderStudentSuggestions() {
+    const box = document.getElementById("st-suggestions");
+    if (!box) return;
+    const query = (document.getElementById("st-name").value || "").trim().toLowerCase();
+    const selectedGroup = document.getElementById("st-group-select").value;
+
+    // Combine students without case/space duplicates per group
+    const map = new Map();
+    students.forEach(s => {
+      if (s && s.name) {
+        const key = `${String(s.group || "").trim().toLowerCase()}||${normalizeStudentName(s.name).toLowerCase()}`;
+        if (!map.has(key)) map.set(key, { name: normalizeStudentName(s.name), group: s.group });
+      }
+    });
+    results.forEach(r => {
+      if (r && r.student) {
+        const key = `${String(r.group || "").trim().toLowerCase()}||${normalizeStudentName(r.student).toLowerCase()}`;
+        if (!map.has(key)) map.set(key, { name: normalizeStudentName(r.student), group: r.group });
+      }
+    });
+    const allKnown = Array.from(map.values());
+
+    const matches = allKnown.filter(s => {
+      const nameMatch = !query || s.name.toLowerCase().includes(query);
+      const groupMatch = !selectedGroup || s.group === selectedGroup || query.length > 0;
+      return nameMatch && groupMatch;
+    });
+
+    if (matches.length === 0) {
+      box.innerHTML = query
+        ? `<div style="font-size:0.84rem; color:var(--muted);">Новый студент: <b>${escapeHtml(document.getElementById("st-name").value.trim())}</b> — нажмите «Войти в игру»</div>`
+        : "";
+      return;
+    }
+
+    box.innerHTML = `
+      <div style="font-size:0.82rem; color:var(--muted); margin-bottom:6px;">Найденные студенты (нажмите, чтобы войти):</div>
+      <div style="display:flex; flex-wrap:wrap; gap:6px;">
+        ${matches.slice(0, 12).map(s => `
+          <button type="button"
+            style="padding:6px 12px; border-radius:999px; border:1px solid var(--primary); background:#e0f2fe; color:#0369a1; font-weight:600; font-size:0.85rem; cursor:pointer;"
+            data-name="${escapeHtml(s.name)}"
+            data-group="${escapeHtml(s.group)}"
+            onclick="selectSavedStudent(this.dataset.name, this.dataset.group)">
+            👤 ${escapeHtml(s.name)} (${escapeHtml(s.group)})
+          </button>
+        `).join("")}
+      </div>
+    `;
+  }
+
   function logoutStudent() {
-    if (!confirm("Выйти из текущего профиля студента?")) return;
     clearInterval(timerId);
     currentUser = null;
     safeWriteStorage(STORAGE_KEYS.ACTIVE_STUDENT, null);
     document.getElementById("header-user-info").textContent = "Учебная игровая платформа (I курс, I семестр)";
     document.getElementById("nav-logout-student").classList.add("hidden");
+    document.getElementById("nav-student").classList.add("active");
+    document.getElementById("nav-teacher").classList.remove("active");
+    document.getElementById("teacher-login").classList.add("hidden");
+    document.getElementById("teacher-workspace").classList.add("hidden");
     document.getElementById("student-workspace").classList.add("hidden");
     document.getElementById("student-auth").classList.remove("hidden");
+    document.getElementById("st-name").value = "";
+    renderStudentSuggestions();
+    document.getElementById("st-name").focus();
   }
 
   function startTimer() {
@@ -2537,7 +2659,98 @@
   }
 
   // --- 1. КРОССВОРД (Вопросы 1-5) ---
+  let activeCwDirection = "H";
+  let lastCwCell = null;
+
+  function setCwDirectionForCell(r, c, cw) {
+    const hasH = cw.words.some(w => w.dir === "H" && w.row === r && c >= w.col && c < w.col + w.answer.length);
+    const hasV = cw.words.some(w => w.dir === "V" && w.col === c && r >= w.row && r < w.row + w.answer.length);
+    if (lastCwCell && lastCwCell.r === r && lastCwCell.c === c && hasH && hasV) {
+      activeCwDirection = activeCwDirection === "H" ? "V" : "H";
+    } else if (hasH && !hasV) {
+      activeCwDirection = "H";
+    } else if (hasV && !hasH) {
+      activeCwDirection = "V";
+    } else if (hasH && hasV) {
+      // Prefer word start direction if cell is start of one word
+      const startsV = cw.words.some(w => w.dir === "V" && w.row === r && w.col === c);
+      const startsH = cw.words.some(w => w.dir === "H" && w.row === r && w.col === c);
+      if (startsV && !startsH) activeCwDirection = "V";
+      else if (startsH && !startsV) activeCwDirection = "H";
+    }
+    lastCwCell = { r, c };
+  }
+
+  function focusNextCwCell(r, c, step = 1) {
+    const topicKey = document.getElementById("topic-select").value;
+    const cw = TOPICS_DATA[topicKey].crossword;
+    const dr = activeCwDirection === "V" ? step : 0;
+    const dc = activeCwDirection === "H" ? step : 0;
+    const nextInp = document.getElementById(`cw-${r + dr}-${c + dc}`);
+    if (nextInp && !nextInp.disabled) {
+      nextInp.focus();
+      nextInp.select();
+      lastCwCell = { r: r + dr, c: c + dc };
+    }
+  }
+
+  function handleCwFocus(r, c) {
+    const topicKey = document.getElementById("topic-select").value;
+    const cw = TOPICS_DATA[topicKey].crossword;
+    if (!lastCwCell || lastCwCell.r !== r || lastCwCell.c !== c) {
+      setCwDirectionForCell(r, c, cw);
+    }
+  }
+
+  function handleCwClick(r, c) {
+    const topicKey = document.getElementById("topic-select").value;
+    const cw = TOPICS_DATA[topicKey].crossword;
+    setCwDirectionForCell(r, c, cw);
+  }
+
+  function handleCwInput(el, r, c) {
+    const val = (el.value || "").replace(/[^А-Яа-яЁёA-Za-z-]/g, "").toUpperCase();
+    el.value = val ? val.slice(-1) : "";
+    if (el.value) {
+      focusNextCwCell(r, c, 1);
+    }
+  }
+
+  function handleCwKeydown(e, r, c) {
+    if (e.key === "Backspace") {
+      if (!e.target.value) {
+        e.preventDefault();
+        const dr = activeCwDirection === "V" ? -1 : 0;
+        const dc = activeCwDirection === "H" ? -1 : 0;
+        const prevInp = document.getElementById(`cw-${r + dr}-${c + dc}`);
+        if (prevInp && !prevInp.disabled) {
+          prevInp.value = "";
+          prevInp.focus();
+          lastCwCell = { r: r + dr, c: c + dc };
+        }
+      }
+    } else if (e.key === "ArrowRight") {
+      activeCwDirection = "H";
+      const next = document.getElementById(`cw-${r}-${c + 1}`);
+      if (next) { e.preventDefault(); next.focus(); lastCwCell = { r, c: c + 1 }; }
+    } else if (e.key === "ArrowLeft") {
+      activeCwDirection = "H";
+      const prev = document.getElementById(`cw-${r}-${c - 1}`);
+      if (prev) { e.preventDefault(); prev.focus(); lastCwCell = { r, c: c - 1 }; }
+    } else if (e.key === "ArrowDown") {
+      activeCwDirection = "V";
+      const down = document.getElementById(`cw-${r + 1}-${c}`);
+      if (down) { e.preventDefault(); down.focus(); lastCwCell = { r: r + 1, c }; }
+    } else if (e.key === "ArrowUp") {
+      activeCwDirection = "V";
+      const up = document.getElementById(`cw-${r - 1}-${c}`);
+      if (up) { e.preventDefault(); up.focus(); lastCwCell = { r: r - 1, c }; }
+    }
+  }
+
   function renderCrossword(cw) {
+    activeCwDirection = "H";
+    lastCwCell = null;
     const sol = Array.from({ length: cw.rows }, () => Array(cw.cols).fill(null));
     const nums = Array.from({ length: cw.rows }, () => Array(cw.cols).fill(null));
 
@@ -2563,7 +2776,7 @@
         gridHtml += `<div class="cw-cell ${active ? "active" : ""}">`;
         if (nums[r][c]) gridHtml += `<span>${nums[r][c]}</span>`;
         if (active) {
-          gridHtml += `<input maxlength="1" id="cw-${r}-${c}" oninput="this.value=this.value.toUpperCase()" />`;
+          gridHtml += `<input maxlength="2" autocomplete="off" id="cw-${r}-${c}" onfocus="handleCwFocus(${r},${c})" onclick="handleCwClick(${r},${c})" oninput="handleCwInput(this,${r},${c})" onkeydown="handleCwKeydown(event,${r},${c})" />`;
         }
         gridHtml += `</div>`;
       }
@@ -2814,19 +3027,145 @@
   }
 
   function addStudentManually() {
-    const name = document.getElementById("add-st-name").value.trim();
+    const name = normalizeStudentName(document.getElementById("add-st-name").value);
     const group = document.getElementById("add-st-group").value;
     if (!name || !group) return;
+
+    if (students.some(s => isSameStudentInGroup(s.name, s.group, name, group))) {
+      alert(`Студент «${name}» уже есть в группе «${group}»! Дубликаты в одной группе не допускаются.`);
+      return;
+    }
+
     students.push({ name, group });
     saveAll();
     document.getElementById("add-st-name").value = "";
     renderTeacherGroups();
+    renderTeacherStudents();
+    renderStudentSuggestions();
     alert(`Студент ${name} добавлен в группу ${group}`);
+  }
+
+  function moveStudentToGroup(stName, oldGroup, newGroup) {
+    if (!newGroup || oldGroup === newGroup) return;
+
+    // Prevent duplicate name+surname in destination group
+    if (students.some(s => isSameStudentInGroup(s.name, s.group, stName, newGroup))) {
+      alert(`В группе «${newGroup}» уже есть студент «${stName}»! Невозможно создать дубликат в одной группе.`);
+      renderTeacherStudents();
+      return;
+    }
+
+    // Update student record
+    const stObj = students.find(s => isSameStudentInGroup(s.name, s.group, stName, oldGroup));
+    if (stObj) {
+      stObj.group = newGroup;
+    }
+
+    // Update past results group for this student
+    results.forEach(r => {
+      if (isSameStudentInGroup(r.student, r.group, stName, oldGroup)) {
+        r.group = newGroup;
+      }
+    });
+
+    // Migrate completed games keys to the new group so student keeps their progress
+    const oldUserObj = { name: stName, group: oldGroup };
+    const newUserObj = { name: stName, group: newGroup };
+    Object.keys(TOPICS_DATA).forEach(tKey => {
+      Object.values(GAME_LABELS).forEach(gLabel => {
+        const oldAttemptKey = getAttemptKey(oldUserObj, tKey, gLabel);
+        const newAttemptKey = getAttemptKey(newUserObj, tKey, gLabel);
+        if (completedGames[oldAttemptKey]) {
+          completedGames[newAttemptKey] = completedGames[oldAttemptKey];
+          delete completedGames[oldAttemptKey];
+        }
+      });
+    });
+    safeWriteStorage(STORAGE_KEYS.COMPLETED_GAMES, completedGames);
+
+    // Update active student session if currently logged in as this student
+    if (currentUser && isSameStudentInGroup(currentUser.name, currentUser.group, stName, oldGroup)) {
+      currentUser.group = newGroup;
+      safeWriteStorage(STORAGE_KEYS.ACTIVE_STUDENT, currentUser);
+      document.getElementById("header-user-info").textContent = `${currentUser.name} • Группа: ${currentUser.group}`;
+    }
+
+    saveAll();
+    renderTeacherGroups();
+    renderTeacherStudents();
+    renderTeacherResults();
+    renderStudentSuggestions();
+  }
+
+  function deleteStudentFromGroup(stName, stGroup) {
+    students = students.filter(s => !isSameStudentInGroup(s.name, s.group, stName, stGroup));
+    saveAll();
+    renderTeacherGroups();
+    renderTeacherStudents();
+    renderStudentSuggestions();
+  }
+
+  function renderTeacherStudents() {
+    const container = document.getElementById("teacher-students-list");
+    if (!container) return;
+    const filterGrp = document.getElementById("manage-st-filter-group")?.value || "ALL";
+    const query = (document.getElementById("manage-st-search")?.value || "").trim().toLowerCase();
+
+    const filtered = students.filter(s => {
+      const grpOk = filterGrp === "ALL" || s.group === filterGrp;
+      const qOk = !query || s.name.toLowerCase().includes(query) || s.group.toLowerCase().includes(query);
+      return grpOk && qOk;
+    });
+
+    if (filtered.length === 0) {
+      container.innerHTML = `<p style="color:var(--muted); padding:8px 0;">Студенты не найдены</p>`;
+      return;
+    }
+
+    container.innerHTML = `
+      <table>
+        <thead>
+          <tr>
+            <th>Студент</th>
+            <th>Текущая группа</th>
+            <th>Перевести в группу</th>
+            <th>Действие</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filtered.map(s => `
+            <tr>
+              <td><b>${escapeHtml(s.name)}</b></td>
+              <td>${escapeHtml(s.group)}</td>
+              <td>
+                <select style="width:auto; padding:6px 10px;"
+                  data-name="${escapeHtml(s.name)}"
+                  data-group="${escapeHtml(s.group)}"
+                  onchange="moveStudentToGroup(this.dataset.name, this.dataset.group, this.value)">
+                  ${groups.map(g => `<option value="${escapeHtml(g)}" ${g === s.group ? "selected" : ""}>${escapeHtml(g)}</option>`).join("")}
+                </select>
+              </td>
+              <td>
+                <button type="button" class="btn btn-danger"
+                  data-name="${escapeHtml(s.name)}"
+                  data-group="${escapeHtml(s.group)}"
+                  onclick="deleteStudentFromGroup(this.dataset.name, this.dataset.group)">Удалить</button>
+              </td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    `;
   }
 
   function renderTeacherResults() {
     const filter = document.getElementById("filter-group").value;
-    const filtered = filter === "ALL" ? results : results.filter(r => r.group === filter);
+    const searchQuery = (document.getElementById("search-student-result")?.value || "").trim().toLowerCase();
+    const filtered = results.filter(r => {
+      const groupOk = filter === "ALL" || r.group === filter;
+      const searchOk = !searchQuery || (r.student || "").toLowerCase().includes(searchQuery) || (r.group || "").toLowerCase().includes(searchQuery);
+      return groupOk && searchOk;
+    });
     const tbody = document.getElementById("results-tbody");
 
     tbody.innerHTML = filtered.map(r => {
@@ -2860,6 +3199,7 @@
   }
 
   populateGroupSelects();
+  renderStudentSuggestions();
   if (currentUser && currentUser.name && currentUser.group) {
     enterStudentWorkspace(currentUser);
   }
