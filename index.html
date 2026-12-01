@@ -2845,6 +2845,9 @@
       }
       syncFromBot(false);
     }
+    } catch (err) {
+      console.error("switchMode error:", err);
+    }
   }
 
   async function checkTeacherPassword() {
