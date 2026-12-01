@@ -149,6 +149,25 @@
   .tab-btn .icon { font-size: 1.4rem; }
   .tab-btn .title { font-weight: 700; font-size: 0.95rem; }
   .tab-btn .desc { font-size: 0.78rem; opacity: 0.85; }
+  .tab-btn.done {
+    border-color: #10b981;
+    background: #ecfdf5;
+    color: #065f46;
+  }
+  .tab-btn.done.active {
+    background: #059669;
+    border-color: #047857;
+    color: #ffffff;
+  }
+  .locked-notice {
+    padding: 18px;
+    border-radius: 12px;
+    background: #fef3c7;
+    border: 2px solid #f59e0b;
+    color: #92400e;
+    font-weight: 600;
+    line-height: 1.5;
+  }
 
   /* Game Stage */
   .game-stage {
@@ -305,6 +324,7 @@
   </div>
   <div class="header-actions">
     <button type="button" class="btn-sm active" id="nav-student" onclick="switchMode('student')">👨‍🎓 Студент</button>
+    <button type="button" class="btn-sm hidden" id="nav-logout-student" onclick="logoutStudent()">🚪 Сменить студента</button>
     <button type="button" class="btn-sm" id="nav-teacher" onclick="switchMode('teacher')">🔒 Учитель (Контроль)</button>
   </div>
 </header>
@@ -466,7 +486,9 @@
     GROUPS: "stom_groups_v2",
     STUDENTS: "stom_students_v2",
     RESULTS: "stom_results_v2",
-    TEACHER_PASS: "stom_teacher_pass_v2"
+    TEACHER_PASS: "stom_teacher_pass_v2",
+    ACTIVE_STUDENT: "stom_active_student_v1",
+    COMPLETED_GAMES: "stom_completed_games_v1"
   };
 
   function safeReadStorage(key, fallback) {
@@ -490,12 +512,72 @@
   let students = safeReadStorage(STORAGE_KEYS.STUDENTS, []);
   let results = safeReadStorage(STORAGE_KEYS.RESULTS, []);
   let teacherPassword = safeReadStorage(STORAGE_KEYS.TEACHER_PASS, "12345");
+  let completedGames = safeReadStorage(STORAGE_KEYS.COMPLETED_GAMES, {});
   let isTeacherUnlocked = false;
 
-  let currentUser = null;
+  let currentUser = safeReadStorage(STORAGE_KEYS.ACTIVE_STUDENT, null);
   let currentGame = "crossword";
   let seconds = 0;
   let timerId = null;
+
+  const GAME_LABELS = {
+    crossword: "Кроссворд",
+    quiz: "Тест",
+    match: "Соответствие"
+  };
+
+  function getStudentKey(user) {
+    if (!user) return "";
+    const tgId = tg?.initDataUnsafe?.user?.id ? `tg_${tg.initDataUnsafe.user.id}::` : "";
+    return `${tgId}${(user.group || "").trim().toLowerCase()}::${(user.name || "").trim().toLowerCase()}`;
+  }
+
+  function getAttemptKey(user, topicKey, gameLabel) {
+    return `${getStudentKey(user)}||${topicKey}||${gameLabel}`;
+  }
+
+  function isGameCompleted(user, topicKey, gameLabel) {
+    if (!user) return false;
+    return Boolean(completedGames[getAttemptKey(user, topicKey, gameLabel)]);
+  }
+
+  function updateTopicAndTabIndicators() {
+    if (!currentUser) return;
+    const topicSelect = document.getElementById("topic-select");
+    const currentTopicKey = topicSelect.value;
+
+    // Update topic dropdown labels with completion count (e.g. [2/3])
+    Array.from(topicSelect.options).forEach(opt => {
+      const tKey = opt.value;
+      const baseTitle = TOPICS_DATA[tKey]?.title || opt.textContent;
+      let doneCount = 0;
+      Object.values(GAME_LABELS).forEach(gLabel => {
+        if (isGameCompleted(currentUser, tKey, gLabel)) doneCount++;
+      });
+      if (doneCount === 3) {
+        opt.textContent = `✅ [3/3] ${baseTitle}`;
+      } else if (doneCount > 0) {
+        opt.textContent = `🟡 [${doneCount}/3] ${baseTitle}`;
+      } else {
+        opt.textContent = baseTitle;
+      }
+    });
+
+    // Update 3 game tabs status for selected topic
+    const tabMeta = [
+      { key: "crossword", label: "Кроссворд", baseTitle: "Кроссворд (1–5)", baseDesc: "5 вопросов по теме" },
+      { key: "quiz", label: "Тест", baseTitle: "Тест (6–10)", baseDesc: "5 вопросов по теме" },
+      { key: "match", label: "Соответствие", baseTitle: "Игра: Соответствие (11–15)", baseDesc: "5 заданий по теме" }
+    ];
+
+    tabMeta.forEach(item => {
+      const btn = document.getElementById(`tab-${item.key}`);
+      const done = isGameCompleted(currentUser, currentTopicKey, item.label);
+      btn.classList.toggle("done", done);
+      btn.querySelector(".title").textContent = done ? `✅ ${item.baseTitle}` : item.baseTitle;
+      btn.querySelector(".desc").textContent = done ? "Выполнено (закрыто)" : item.baseDesc;
+    });
+  }
 
   const TOPICS_DATA = {
   "topic_1": {
@@ -2352,6 +2434,16 @@
     switchMode("student");
   }
 
+  function enterStudentWorkspace(user) {
+    currentUser = user;
+    safeWriteStorage(STORAGE_KEYS.ACTIVE_STUDENT, currentUser);
+    document.getElementById("header-user-info").textContent = `${user.name} • Группа: ${user.group}`;
+    document.getElementById("nav-logout-student").classList.remove("hidden");
+    document.getElementById("student-auth").classList.add("hidden");
+    document.getElementById("student-workspace").classList.remove("hidden");
+    renderCurrentGame();
+  }
+
   function registerStudent() {
     const name = document.getElementById("st-name").value.trim();
     const group = document.getElementById("st-group-select").value;
@@ -2359,15 +2451,23 @@
       alert("Введите имя и фамилию!");
       return;
     }
-    currentUser = { name, group };
+    const user = { name, group };
     if (!students.some(s => s.name === name && s.group === group)) {
-      students.push(currentUser);
+      students.push(user);
       saveAll();
     }
-    document.getElementById("header-user-info").textContent = `${name} • Группа: ${group}`;
-    document.getElementById("student-auth").classList.add("hidden");
-    document.getElementById("student-workspace").classList.remove("hidden");
-    renderCurrentGame();
+    enterStudentWorkspace(user);
+  }
+
+  function logoutStudent() {
+    if (!confirm("Выйти из текущего профиля студента?")) return;
+    clearInterval(timerId);
+    currentUser = null;
+    safeWriteStorage(STORAGE_KEYS.ACTIVE_STUDENT, null);
+    document.getElementById("header-user-info").textContent = "Учебная игровая платформа (I курс, I семестр)";
+    document.getElementById("nav-logout-student").classList.add("hidden");
+    document.getElementById("student-workspace").classList.add("hidden");
+    document.getElementById("student-auth").classList.remove("hidden");
   }
 
   function startTimer() {
@@ -2393,7 +2493,34 @@
   function renderCurrentGame() {
     const topicKey = document.getElementById("topic-select").value;
     const topic = TOPICS_DATA[topicKey];
+    const gameLabel = GAME_LABELS[currentGame];
     const resultArea = document.getElementById("result-area");
+
+    updateTopicAndTabIndicators();
+
+    const attemptKey = getAttemptKey(currentUser, topicKey, gameLabel);
+    const savedAttempt = completedGames[attemptKey];
+
+    if (savedAttempt) {
+      clearInterval(timerId);
+      document.getElementById("game-title").textContent = `${gameLabel}: ${topic.title}`;
+      document.getElementById("timer-box").textContent = "Статус: Выполнено ✅";
+      document.getElementById("game-content").innerHTML = `
+        <div class="locked-notice">
+          🔒 Вы уже прошли игру <b>«${escapeHtml(gameLabel)}»</b> по этой теме.<br/>
+          Повторное прохождение закрыто. Вы можете перейти к другой игре или выбрать следующую тему.
+        </div>
+      `;
+      resultArea.classList.remove("hidden");
+      resultArea.innerHTML = `
+        <strong>Ваш сохранённый результат:</strong><br/>
+        Студент: <b>${escapeHtml(currentUser.name)}</b> (${escapeHtml(currentUser.group)})<br/>
+        Правильных ответов: <b>${escapeHtml(savedAttempt.correct)}</b> • Процент: <b>${savedAttempt.percent}%</b> • Время: <b>${escapeHtml(savedAttempt.time)}</b><br/>
+        <span style="font-size:0.85rem; color:#475569;">Дата прохождения: ${escapeHtml(savedAttempt.date)}</span>
+      `;
+      return;
+    }
+
     resultArea.classList.add("hidden");
     startTimer();
 
@@ -2580,9 +2707,15 @@
 
   // --- СОХРАНЕНИЕ РЕЗУЛЬТАТА И ПРОЦЕНТА ---
   async function recordResult(gameLabel, correctCount, totalCount) {
+    const topicKey = document.getElementById("topic-select").value;
+    const attemptKey = getAttemptKey(currentUser, topicKey, gameLabel);
+    if (completedGames[attemptKey]) {
+      renderCurrentGame();
+      return;
+    }
+
     clearInterval(timerId);
     const percent = Math.round((correctCount / totalCount) * 100);
-    const topicKey = document.getElementById("topic-select").value;
     const topicTitle = TOPICS_DATA[topicKey].title;
 
     const entry = {
@@ -2596,8 +2729,22 @@
       date: new Date().toLocaleString("ru-RU")
     };
 
+    completedGames[attemptKey] = {
+      correct: entry.correct,
+      percent: entry.percent,
+      time: entry.time,
+      date: entry.date
+    };
+    safeWriteStorage(STORAGE_KEYS.COMPLETED_GAMES, completedGames);
+
     results.unshift(entry);
     saveAll();
+    updateTopicAndTabIndicators();
+
+    // Lock inputs and submit button immediately after submission
+    document.querySelectorAll("#game-content input, #game-content select, #game-content button").forEach(el => {
+      el.disabled = true;
+    });
 
     const resultArea = document.getElementById("result-area");
     resultArea.classList.remove("hidden");
@@ -2713,6 +2860,9 @@
   }
 
   populateGroupSelects();
+  if (currentUser && currentUser.name && currentUser.group) {
+    enterStudentWorkspace(currentUser);
+  }
 </script>
 </body>
 </html>
