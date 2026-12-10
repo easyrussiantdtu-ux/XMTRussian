@@ -379,10 +379,21 @@
   @media (max-width: 760px) {
     .game-tabs, .cw-layout, .teacher-grid, .match-row { grid-template-columns: 1fr; }
   }
+
+  /* Полноэкранный режим: одна круглая кнопка в правом верхнем углу */
+  #fs-toggle{display:none;position:fixed;z-index:9999;right:10px;
+    top:calc(10px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    width:42px;height:42px;border-radius:21px;border:1px solid rgba(255,255,255,0.45);
+    background:rgba(15,23,42,0.55);color:#fff;cursor:pointer;align-items:center;justify-content:center;padding:0;
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 2px 8px rgba(0,0,0,0.2)}
+  #fs-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  body.has-fs-toggle #fs-toggle{display:flex}
+  body.has-fs-toggle header{padding-right:64px}
 </style>
 </head>
 <body>
 
+<button type="button" id="fs-toggle" title="Полный экран" aria-label="Полный экран"></button>
 <header>
   <div>
     <h1>🦷 Русский язык — Стоматология (15 тем)</h1>
@@ -599,6 +610,44 @@
       tg.onEvent("fullscreenFailed", () => { try { tg.expand(); } catch (_) {} });
     }
   } catch (_) {}
+
+  // ---- Кнопка полноэкранного режима (вход / выход) ----
+  (function () {
+    const btn = document.getElementById("fs-toggle");
+    if (!btn) return;
+    const ICON_ENTER = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+    const ICON_EXIT = '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+    const inTelegram = !!(tg && tg.platform && tg.platform !== "unknown");
+    const tgCanFull = inTelegram && tg.requestFullscreen && (!tg.isVersionAtLeast || tg.isVersionAtLeast("8.0"));
+    const doc = document, el = document.documentElement;
+    const docCanFull = !inTelegram && !!(el.requestFullscreen || el.webkitRequestFullscreen);
+    if (!tgCanFull && !docCanFull) return;
+    const isFull = () => tgCanFull ? !!tg.isFullscreen : !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+    function paint() {
+      const on = isFull();
+      btn.innerHTML = on ? ICON_EXIT : ICON_ENTER;
+      btn.title = on ? "Выйти из полноэкранного режима" : "Полный экран";
+      btn.setAttribute("aria-label", btn.title);
+    }
+    btn.addEventListener("click", () => {
+      try {
+        if (tgCanFull) { isFull() ? tg.exitFullscreen() : tg.requestFullscreen(); return; }
+        if (isFull()) (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
+        else { const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => {}); }
+      } catch (_) {}
+    });
+    if (tgCanFull) {
+      try {
+        tg.onEvent("fullscreenChanged", paint);
+        tg.onEvent("fullscreenFailed", () => { document.body.classList.remove("has-fs-toggle"); });
+      } catch (_) {}
+    } else {
+      doc.addEventListener("fullscreenchange", paint);
+      doc.addEventListener("webkitfullscreenchange", paint);
+    }
+    paint();
+    document.body.classList.add("has-fs-toggle");
+  })();
 
   const TELEGRAM_BOT_TOKEN = "9038053252:AAE343xyCZJTT-ARCS1uKBB8EPl620I7Xz8";
   const ADMIN_CHAT_IDS = ["5808656168", "8235729058"];
