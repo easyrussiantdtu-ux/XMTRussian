@@ -389,6 +389,10 @@
   #fs-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   body.has-fs-toggle #fs-toggle{display:flex}
   body.has-fs-toggle header{padding-right:64px}
+  /* развёрнутый режим: шапка скрыта, игра занимает всё окно */
+  body.xmt-max header{display:none}
+  body.xmt-max main.container{max-width:none;margin:0 auto;
+    padding:calc(60px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)) 8px calc(12px + var(--tg-safe-area-inset-bottom, 0px))}
 </style>
 </head>
 <body>
@@ -612,39 +616,40 @@
   } catch (_) {}
 
   // ---- Кнопка полноэкранного режима (вход / выход) ----
+  // Нажатие всегда даёт видимый результат: шапка скрывается и игра занимает всё окно;
+  // где Telegram или браузер умеют настоящий полный экран, он тоже включается.
   (function () {
     const btn = document.getElementById("fs-toggle");
     if (!btn) return;
     const ICON_ENTER = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
     const ICON_EXIT = '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
     const inTelegram = !!(tg && tg.platform && tg.platform !== "unknown");
-    const tgCanFull = inTelegram && tg.requestFullscreen && (!tg.isVersionAtLeast || tg.isVersionAtLeast("8.0"));
+    const tgCanFull = () => inTelegram && !!tg.requestFullscreen && (!tg.isVersionAtLeast || tg.isVersionAtLeast("8.0"));
     const doc = document, el = document.documentElement;
-    const docCanFull = !inTelegram && !!(el.requestFullscreen || el.webkitRequestFullscreen);
-    if (!tgCanFull && !docCanFull) return;
-    const isFull = () => tgCanFull ? !!tg.isFullscreen : !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+    let on = false;
     function paint() {
-      const on = isFull();
       btn.innerHTML = on ? ICON_EXIT : ICON_ENTER;
       btn.title = on ? "Выйти из полноэкранного режима" : "Полный экран";
       btn.setAttribute("aria-label", btn.title);
+      document.body.classList.toggle("xmt-max", on);
     }
-    btn.addEventListener("click", () => {
-      try {
-        if (tgCanFull) { isFull() ? tg.exitFullscreen() : tg.requestFullscreen(); return; }
-        if (isFull()) (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
-        else { const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => {}); }
-      } catch (_) {}
-    });
-    if (tgCanFull) {
-      try {
-        tg.onEvent("fullscreenChanged", paint);
-        tg.onEvent("fullscreenFailed", () => { document.body.classList.remove("has-fs-toggle"); });
-      } catch (_) {}
-    } else {
-      doc.addEventListener("fullscreenchange", paint);
-      doc.addEventListener("webkitfullscreenchange", paint);
+    function enter() {
+      on = true; paint();
+      try { if (inTelegram) tg.expand(); } catch (_) {}
+      try { if (tgCanFull() && !tg.isFullscreen) tg.requestFullscreen(); } catch (_) {}
+      if (!inTelegram) {
+        try { const req = el.requestFullscreen || el.webkitRequestFullscreen; if (req) { const r = req.call(el); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
+      }
     }
+    function exit() {
+      on = false; paint();
+      try { if (tgCanFull() && tg.isFullscreen) tg.exitFullscreen(); } catch (_) {}
+      try { if (doc.fullscreenElement || doc.webkitFullscreenElement) (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc); } catch (_) {}
+    }
+    btn.addEventListener("click", (e) => { e.preventDefault(); on ? exit() : enter(); });
+    function docChange() { if (on && !inTelegram && !(doc.fullscreenElement || doc.webkitFullscreenElement)) { on = false; paint(); } }
+    doc.addEventListener("fullscreenchange", docChange);
+    doc.addEventListener("webkitfullscreenchange", docChange);
     paint();
     document.body.classList.add("has-fs-toggle");
   })();
